@@ -33,7 +33,13 @@ export class ScannerDaemon extends EventEmitter {
     this.outputPath = outputPath;
   }
 
-  start(): void {
+  /**
+   * options.initialScan (default true) sweeps the workspace at start.
+   * Pass false when embedding the daemon in a latency-sensitive host
+   * (e.g. the OpenCode plugin): the sweep shell-runs semgrep synchronously
+   * per file and would freeze the host process on large repos.
+   */
+  start(options?: { initialScan?: boolean }): void {
     this.watcher = fs.watch(
       this.workspace,
       { recursive: true },
@@ -60,7 +66,7 @@ export class ScannerDaemon extends EventEmitter {
     this.emit("ready");
 
     // Initial scan of workspace (async — yields so the session stays responsive)
-    void this.scanWorkspace();
+    if (options?.initialScan !== false) void this.scanWorkspace();
   }
 
   stop(): void {

@@ -35,16 +35,23 @@ export const SpectrePlugin: Plugin = async (input) => {
       .catch(() => {});
 
   // Background watcher keeps .spectre-scan-results.json fresh for the
-  // compaction hook; ad-hoc scans use scanFile directly.
+  // compaction hook; ad-hoc scans use scanFile directly. NO initial sweep:
+  // this runs inside the OpenCode process and a synchronous sweep would
+  // freeze the TUI (semgrep runs via spawnSync per file).
   const rulesDir = defaultRulesDir();
-  const scanner = new ScannerDaemon(
-    projectDir,
-    rulesDir,
-    path.join(projectDir, ".spectre-scan-results.json")
-  );
-  scanner.start();
-
-  log("info", "security scanner active");
+  let scanner: ScannerDaemon | null = null;
+  try {
+    scanner = new ScannerDaemon(
+      projectDir,
+      rulesDir,
+      path.join(projectDir, ".spectre-scan-results.json")
+    );
+    scanner.start({ initialScan: false });
+    log("info", "security scanner active");
+  } catch (err: any) {
+    // A scanner failure must never brick the host agent.
+    log("error", `scanner failed to start: ${err?.message ?? err}`);
+  }
 
   // Reconstruct post-edit content for scanning (best effort).
   function contentBeingWritten(args: any): { filePath: string; content: string } | null {
@@ -262,7 +269,7 @@ export const SpectrePlugin: Plugin = async (input) => {
 
     // ── Cleanup ────────────────────────────────────────────────────────────
     dispose: async () => {
-      scanner.stop();
+      scanner?.stop();
     },
   };
 };

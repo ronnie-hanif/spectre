@@ -36,14 +36,43 @@ function spectreAssets(): SpectreAssets {
   };
 }
 
+/** Strip // and block comments outside strings — opencode.json is JSONC in the wild. */
+function stripJsonComments(src: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i], next = src[i + 1];
+    if (inString) {
+      out += c;
+      if (c === "\\") { out += next ?? ""; i++; }
+      else if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') { inString = true; out += c; continue; }
+    if (c === "/" && next === "/") { while (i < src.length && src[i] !== "\n") i++; out += "\n"; continue; }
+    if (c === "/" && next === "*") { while (i < src.length && !(src[i] === "*" && src[i + 1] === "/")) i++; i++; continue; }
+    out += c;
+  }
+  return out;
+}
+
+function parseJsonFile(filePath: string): any {
+  const raw = fs.readFileSync(filePath, "utf-8");
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return JSON.parse(stripJsonComments(raw)); // throws with a JSONC-aware message if still bad
+  }
+}
+
+/**
+ * Merge a key-set into a JSON(C) config file (idempotent). NEVER clobbers:
+ * if the existing file can't be parsed, this throws instead of wiping it.
+ */
 function mergeJsonConfig(filePath: string, merge: (cfg: any) => void): void {
   let cfg: any = {};
   if (fs.existsSync(filePath)) {
-    try {
-      cfg = JSON.parse(fs.readFileSync(filePath, "utf-8"));
-    } catch {
-      cfg = {};
-    }
+    cfg = parseJsonFile(filePath); // throws on unparseable content — safe
   }
   merge(cfg);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });

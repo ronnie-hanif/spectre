@@ -249,7 +249,13 @@ function patchOpenCodeConfig(projectDir: string): void {
 
   let config: any = {};
   if (fs.existsSync(configPath)) {
-    try { config = JSON.parse(fs.readFileSync(configPath, "utf-8")); } catch {}
+    const raw = fs.readFileSync(configPath, "utf-8");
+    try {
+      config = JSON.parse(raw);
+    } catch {
+      // Never clobber an unparseable (possibly JSONC) config — bail out loudly.
+      throw new Error(`Could not parse ${configPath} — refusing to modify it. Merge the Spectre plugin into it manually.`);
+    }
   }
 
   // Add Spectre plugin
