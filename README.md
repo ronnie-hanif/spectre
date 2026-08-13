@@ -15,10 +15,10 @@ positives** across an 11-file clean corpus. Run the proof yourself:
 sh packages/scanner/eval/run-eval.sh
 ```
 
-> **Status (pre-release):** the scanner engine, CLI (`scan`/`init`), and the
-> rule corpus are built, tested, and eval-gated. The PR bot, MCP tools, and
-> OpenCode plugin are in the repo and compile but are not yet verified
-> end-to-end — they ship as the remaining v0.1 gates pass.
+> **Status (pre-release):** the scanner engine, CLI (`scan`/`watch`/`init`/`guard`),
+> the MCP server, and the OpenCode plugin are built and verified at the protocol
+> level (JSON-RPC handshake, config wiring, write interception) — day-one live
+> sessions are what dogfooding is for. The PR bot is the remaining v0.1 gate.
 
 ---
 
@@ -52,13 +52,16 @@ Requirements: Node ≥ 20, pnpm 9, [Semgrep](https://semgrep.dev).
 
 ```bash
 cd your-project
-spectre init     # scaffolds .spectrerules + git pre-commit hook + PR workflow (idempotent)
-spectre watch    # live session — streams findings as code is written
+spectre init              # scaffolds .spectrerules + git pre-commit hook + PR workflow (idempotent)
+spectre guard opencode    # launch OpenCode under Spectre supervision (also: claude)
+spectre watch             # or: passive live session — streams findings as code is written
 ```
 
-That's the workflow: leave `spectre watch` running in one terminal while your
-AI agent (or you) writes code in another. Every save is rescanned within a
-second; only *new* findings print, and files announce when they go clean. Every
+`guard` registers Spectre with the agent (OpenCode plugin + MCP, or Claude
+Code MCP settings), then hands you the agent. Every write is scanned
+in-session; critical findings **block the write tool** so the agent fixes its
+own code before it lands. `watch` is the agent-agnostic alternative: leave it
+in a terminal tab while coding by hand or with any other tool. Every
 `git commit` scans staged files and blocks on critical findings. To scan
 manually:
 
@@ -128,12 +131,12 @@ packages/
   scanner/       # the product: Semgrep rules + secret detector + scan engine
     rules/       # 19 YAML rules (6 packs, above)
     eval/        # the harness that proves recall + 0 false positives
-  cli/           # spectre scan, spectre init, spectre watch — nothing else
+  cli/           # spectre scan, watch, init, guard — nothing else
   rules/         # .spectrerules loader
   shared/        # shared types
-  deploy-gate/   # pre-ship scorecard (written, unverified)
-  mcp/           # scan/deploy-gate as MCP tools for Claude Code (written, unverified)
-  opencode-plugin/  # intercepts writes in OpenCode (written, unverified)
+  deploy-gate/   # pre-ship scorecard (compiles)
+  mcp/           # scan/deploy-gate/rules as MCP tools for Claude Code (protocol-verified)
+  opencode-plugin/  # write interception + security context for OpenCode (compiles)
   pr-bot/        # GitHub Action: security review on PRs (in progress)
 future/          # deferred code (sandbox, agent-harness, model gateway) — kept, not shipped
 ```
@@ -143,8 +146,7 @@ future/          # deferred code (sandbox, agent-harness, model gateway) — kep
 - [ ] Dogfood on real projects for two weeks; drive FP rate to ~0
 - [ ] PR bot posts verified inline comments on a real PR
 - [ ] Publish to npm (`npm install -g @spectre/cli`)
-- [ ] Verify MCP tools + OpenCode plugin end-to-end
-- [ ] Grow rule coverage (each new rule gated by the eval)
+- [ ] Live-session verification of guard (OpenCode + Claude Code)
 
 Not in v0.1, by design: hosted dashboard, paid tiers, JetBrains plugin, SBOM,
 sandboxing, anything that calls an LLM.

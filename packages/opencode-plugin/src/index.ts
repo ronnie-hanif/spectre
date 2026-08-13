@@ -1,15 +1,13 @@
-import type { Plugin } from "@opencode-ai/plugin";
-import { ScannerDaemon } from "@spectre/scanner";
+import { tool, type Plugin } from "@opencode-ai/plugin";
+import { ScannerDaemon, scanFile, defaultRulesDir } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
 import * as path from "path";
 import * as fs from "fs";
 
 // ─── Spectre OpenCode plugin ──────────────────────────────────────────────────
-// Drop this in .opencode/plugins/spectre.ts or install via:
-// npm install @spectre/opencode-plugin
-//
-// Then in opencode.json:
-// { "plugin": ["@spectre/opencode-plugin"] }
+// Registered in opencode.json: { "plugin": ["@spectre/opencode-plugin"] }
+// (or an absolute path to this built file while unpublished — `spectre guard`
+// wires that up for you).
 
 const SECURITY_SYSTEM_PROMPT = `
 SECURITY RULES — follow these on every file you write, no exceptions:
@@ -23,33 +21,57 @@ SECURITY RULES — follow these on every file you write, no exceptions:
 8. Add .env and .env.* to .gitignore before creating any env files
 `.trim();
 
-export const SpectrePlugin: Plugin = async (ctx) => {
-  const projectDir = ctx.app.projectDir ?? process.cwd();
+const WRITE_TOOLS = ["write", "edit", "apply_patch"];
+
+export const SpectrePlugin: Plugin = async (input) => {
+  const projectDir = input.directory ?? process.cwd();
   const rulesLoader = new SpectreRulesLoader(projectDir);
   const rules = rulesLoader.load();
+  const z = tool.schema;
 
-  // Scanner — same engine as the CLI, running inside OpenCode's process
+  const log = (level: "info" | "warn" | "error", message: string) =>
+    void input.client.app
+      .log({ body: { service: "spectre", level, message } })
+      .catch(() => {});
+
+  // Background watcher keeps .spectre-scan-results.json fresh for the
+  // compaction hook; ad-hoc scans use scanFile directly.
+  const rulesDir = defaultRulesDir();
   const scanner = new ScannerDaemon(
     projectDir,
-    path.join(__dirname, "../scanner/rules"),
+    rulesDir,
     path.join(projectDir, ".spectre-scan-results.json")
   );
-
   scanner.start();
 
-  ctx.app.log("info", "[Spectre] Security scanner active");
+  log("info", "security scanner active");
+
+  // Reconstruct post-edit content for scanning (best effort).
+  function contentBeingWritten(args: any): { filePath: string; content: string } | null {
+    const filePath: string = args?.filePath ?? args?.file_path ?? args?.path ?? "";
+    if (!filePath) return null;
+    if (typeof args?.content === "string") return { filePath, content: args.content };
+
+    // Edit-style tools: apply the edit to the on-disk file
+    const abs = path.isAbsolute(filePath) ? filePath : path.join(projectDir, filePath);
+    if (typeof args?.newString === "string" && typeof args?.oldString === "string" && fs.existsSync(abs)) {
+      const current = fs.readFileSync(abs, "utf-8");
+      return { filePath, content: current.replace(args.oldString, args.newString) };
+    }
+    if (typeof args?.new_str === "string" && typeof args?.old_str === "string" && fs.existsSync(abs)) {
+      const current = fs.readFileSync(abs, "utf-8");
+      return { filePath, content: current.replace(args.old_str, args.new_str) };
+    }
+    return null;
+  }
 
   return {
     // ── 1. Inject security context into every LLM call ────────────────────
-    // This runs before the prompt reaches the model — agent always has
-    // security rules in its context, not just when you remember to ask.
-    "chat.params": async (input) => {
-      const systemAddition = [
+    "experimental.chat.system.transform": async (_input, output) => {
+      const addition = [
         SECURITY_SYSTEM_PROMPT,
-        "",
-        // Inject .spectrerules context
         rules.blockOn !== "critical"
-          ? `Note: This project blocks on ${rules.blockOn} severity and above.`
+          ? `This project blocks on ${rules.blockOn} severity and above.`
           : "",
         rules.requiredPackages?.length
           ? `Required packages for this project: ${rules.requiredPackages.join(", ")}`
@@ -60,124 +82,87 @@ export const SpectrePlugin: Plugin = async (ctx) => {
       ]
         .filter(Boolean)
         .join("\n");
-
-      return {
-        ...input,
-        system: input.system
-          ? `${input.system}\n\n${systemAddition}`
-          : systemAddition,
-      };
+      output.system = [...(output.system ?? []), addition];
     },
 
     // ── 2. Intercept writes — scan before the file hits disk ──────────────
-    // This is the core security gate. If the agent tries to write a file
-    // with critical findings, we throw — OpenCode sees a tool failure and
-    // tells the user why without the bad code ever landing.
-    "tool.execute.before": async (input) => {
-      const tool = input.tool;
+    "tool.execute.before": async (input, output) => {
+      if (!WRITE_TOOLS.includes(input.tool)) return;
 
-      // Only intercept file write tools
-      if (!["write", "edit", "apply_patch"].includes(tool)) return;
+      const scanInput = contentBeingWritten(output?.args ?? {});
+      if (!scanInput) return;
 
-      // Get the content being written
-      const content =
-        input.args?.content ??
-        input.args?.new_str ??
-        input.args?.patchText ??
-        "";
+      const ext = path.extname(scanInput.filePath) || ".ts";
+      const tmpPath = path.join(
+        projectDir,
+        `.spectre-tmp-${process.pid}-${Date.now()}${ext}`
+      );
+      fs.writeFileSync(tmpPath, scanInput.content, "utf-8");
 
-      const filePath =
-        input.args?.path ??
-        input.args?.file_path ??
-        "";
-
-      if (!content || !filePath) return;
-
-      // Write to temp file, scan it
-      const tmpPath = `${filePath}.spectre-tmp`;
-      fs.writeFileSync(tmpPath, content, "utf-8");
-
-      let scanResult;
+      let result;
       try {
-        scanResult = await scanner.scanFile(tmpPath);
+        result = scanFile(tmpPath, rulesDir);
       } finally {
         if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
       }
 
-      const { active, blocked } = rulesLoader.applyToFindings(
-        scanResult.findings
-      );
+      const { active, blocked } = rulesLoader.applyToFindings(result.findings);
 
       if (blocked) {
-        const criticalFindings = active.filter(
-          (f) => f.severity === "critical"
-        );
-
-        // Throw to block the tool call — OpenCode surfaces this as an error
+        const criticalFindings = active.filter((f) => f.severity === "critical");
         const summary = criticalFindings
           .slice(0, 3)
-          .map((f) => `• ${f.title}: ${f.fix}`)
+          .map((f) => `• ${f.title} → ${f.fix}`)
           .join("\n");
-
+        // Throwing fails the tool call — the agent sees why and can fix it.
         throw new Error(
-          `[Spectre] Write blocked — ${criticalFindings.length} critical finding${criticalFindings.length > 1 ? "s" : ""} in ${path.basename(filePath)}:\n${summary}\n\nFix these issues before writing the file.`
+          `[Spectre] Write blocked — ${criticalFindings.length} critical finding${criticalFindings.length > 1 ? "s" : ""} in ${path.basename(scanInput.filePath)}:\n${summary}\n\nFix these issues before writing the file.`
         );
       }
 
-      // Warn-level findings — log but don't block
       const warnings = active.filter((f) => f.severity === "warning");
       if (warnings.length > 0) {
-        ctx.app.log(
+        log(
           "warn",
-          `[Spectre] ${warnings.length} warning${warnings.length > 1 ? "s" : ""} in ${path.basename(filePath)}: ${warnings.map((f) => f.title).join(", ")}`
+          `${warnings.length} warning(s) in ${path.basename(scanInput.filePath)}: ${warnings.map((f) => f.title).join(", ")}`
         );
       }
     },
 
     // ── 3. Post-write: log findings to session ────────────────────────────
-    "tool.execute.after": async (input) => {
-      const tool = input.tool;
-      if (!["write", "edit", "apply_patch"].includes(tool)) return;
+    "tool.execute.after": async (input, output) => {
+      if (!WRITE_TOOLS.includes(input.tool)) return;
+      const filePath: string = input.args?.filePath ?? input.args?.file_path ?? input.args?.path ?? "";
+      if (!filePath) return;
 
-      const filePath =
-        input.args?.path ?? input.args?.file_path ?? "";
-      if (!filePath || !fs.existsSync(filePath)) return;
+      const abs = path.isAbsolute(filePath) ? filePath : path.join(projectDir, filePath);
+      if (!fs.existsSync(abs)) return;
 
-      const scanResult = await scanner.scanFile(filePath);
-      const { active } = rulesLoader.applyToFindings(scanResult.findings);
-
+      const result = scanFile(abs, rulesDir);
+      const { active } = rulesLoader.applyToFindings(result.findings);
       if (active.length > 0) {
-        ctx.app.log(
+        log(
           "info",
-          `[Spectre] ${path.basename(filePath)}: ${active.length} finding${active.length > 1 ? "s" : ""} — run 'spectre report' for details`
+          `${path.basename(abs)}: ${active.length} finding(s) — run spectre scan for details`
         );
       }
     },
 
-    // ── 4. Session compaction — inject security memory ────────────────────
-    // When OpenCode compacts a long session, Spectre injects the project's
-    // current security posture so the agent never loses track of known issues.
-    "session.compacting": async (input) => {
-      const resultsPath = path.join(
-        projectDir,
-        ".spectre-scan-results.json"
-      );
-      if (!fs.existsSync(resultsPath)) return input;
+    // ── 4. Compaction — carry the security posture forward ────────────────
+    "experimental.session.compacting": async (_input, output) => {
+      const resultsPath = path.join(projectDir, ".spectre-scan-results.json");
+      if (!fs.existsSync(resultsPath)) return;
 
       const results = JSON.parse(fs.readFileSync(resultsPath, "utf-8"));
       const allFindings = Object.values(results).flatMap(
         (r: any) => r.findings ?? []
       );
-      const critical = allFindings.filter(
-        (f: any) => f.severity === "critical"
-      );
-      const warnings = allFindings.filter(
-        (f: any) => f.severity === "warning"
-      );
+      if (allFindings.length === 0) return;
 
-      if (allFindings.length === 0) return input;
+      const critical = allFindings.filter((f: any) => f.severity === "critical");
+      const warnings = allFindings.filter((f: any) => f.severity === "warning");
 
-      const securityContext = [
+      const context = [
         "## Spectre security context (carry forward)",
         critical.length > 0
           ? `UNRESOLVED CRITICAL FINDINGS (${critical.length}):`
@@ -185,43 +170,37 @@ export const SpectrePlugin: Plugin = async (ctx) => {
         ...critical
           .slice(0, 5)
           .map((f: any) => `- ${f.file}:${f.line} — ${f.title} → ${f.fix}`),
-        warnings.length > 0 ? `Warnings: ${warnings.length} (run spectre report for details)` : "",
+        warnings.length > 0
+          ? `Warnings: ${warnings.length} (run spectre scan for details)`
+          : "",
         "These findings must be fixed before deploy.",
       ]
         .filter(Boolean)
         .join("\n");
 
-      return {
-        ...input,
-        prompt: `${input.prompt ?? ""}\n\n${securityContext}`,
-      };
+      output.context = [...(output.context ?? []), context];
     },
 
-    // ── 5. Custom tools — agent can scan and report on demand ─────────────
+    // ── 5. On-demand tools for the agent ──────────────────────────────────
     tool: {
-      spectre_scan: {
+      spectre_scan: tool({
         description:
           "Scan a file or the entire project for security vulnerabilities. Returns structured findings with severity, description, and fix for each issue.",
-        parameters: {
-          type: "object" as const,
-          properties: {
-            path: {
-              type: "string",
-              description:
-                "File path to scan, relative to project root. Omit to scan all recently modified files.",
-            },
-          },
+        args: {
+          path: z
+            .string()
+            .optional()
+            .describe("File path to scan, relative to project root. Omit to scan the project directory."),
         },
-        async execute(args: { path?: string }) {
-          const targetPath = args.path
-            ? path.join(projectDir, args.path)
-            : projectDir;
+        async execute(args, ctx) {
+          const base = ctx.directory ?? projectDir;
+          const targetPath = args.path ? path.join(base, args.path) : base;
 
           if (!fs.existsSync(targetPath)) {
             return `File not found: ${args.path}`;
           }
 
-          const result = await scanner.scanFile(targetPath);
+          const result = scanFile(targetPath, rulesDir);
           const { active } = rulesLoader.applyToFindings(result.findings);
 
           if (active.length === 0) {
@@ -235,15 +214,15 @@ export const SpectrePlugin: Plugin = async (ctx) => {
             )
             .join("\n\n");
         },
-      },
+      }),
 
-      spectre_report: {
+      spectre_report: tool({
         description:
           "Run the full pre-deploy security gate. Returns a scored report covering CVEs, secrets, auth patterns, HTTP headers, RLS, and rate limiting. Call this before suggesting a deploy.",
-        parameters: { type: "object" as const, properties: {} },
-        async execute() {
+        args: {},
+        async execute(_args, ctx) {
           const { runDeployGate } = await import("@spectre/deploy-gate");
-          const gate = await runDeployGate(projectDir);
+          const gate = await runDeployGate(ctx.directory ?? projectDir);
 
           const lines = [
             `Security score: ${gate.score}/100`,
@@ -265,20 +244,25 @@ export const SpectrePlugin: Plugin = async (ctx) => {
 
           return lines.join("\n");
         },
-      },
+      }),
 
-      spectre_rules: {
+      spectre_rules: tool({
         description:
           "Read this project's .spectrerules security policy. Call this before writing code to understand what packages are required/banned and which patterns are enforced.",
-        parameters: { type: "object" as const, properties: {} },
+        args: {},
         async execute() {
           const rulesPath = path.join(projectDir, ".spectrerules");
           if (!fs.existsSync(rulesPath)) {
-            return "No .spectrerules file found. Run `spectre rules init` to create one.";
+            return "No .spectrerules file found. Run `spectre init` to create one.";
           }
           return fs.readFileSync(rulesPath, "utf-8");
         },
-      },
+      }),
+    },
+
+    // ── Cleanup ────────────────────────────────────────────────────────────
+    dispose: async () => {
+      scanner.stop();
     },
   };
 };

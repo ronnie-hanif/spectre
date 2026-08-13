@@ -5,6 +5,7 @@ import type { Severity } from "@spectre/shared";
 import { runScan } from "./scan";
 import { runInit } from "./init";
 import { runWatch } from "./watch";
+import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
 
 const VERSION = "0.1.0";
 
@@ -53,6 +54,27 @@ program
       await runWatch(target);
     } catch (err: any) {
       console.error("  spectre watch failed: " + err.message);
+      process.exit(2);
+    }
+  });
+
+// ─── spectre guard ────────────────────────────────────────────────────────────
+
+program
+  .command("guard <agent> [path]")
+  .description(`Launch an AI agent under Spectre supervision (${VALID_AGENTS.join(" | ")})`)
+  .option("--dry-run", "Print the integration plan without writing or spawning", false)
+  .allowUnknownOption(false)
+  .action(async (agent: string, target = ".", opts: { dryRun: boolean }) => {
+    if (!VALID_AGENTS.includes(agent as any)) {
+      console.error(`  Unknown agent '${agent}'. Valid: ${VALID_AGENTS.join(", ")}`);
+      process.exit(2);
+    }
+    try {
+      const code = await runGuard(agent as AgentName, target, { dryRun: opts.dryRun });
+      process.exit(code);
+    } catch (err: any) {
+      console.error("  spectre guard failed: " + err.message);
       process.exit(2);
     }
   });

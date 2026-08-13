@@ -2,17 +2,21 @@
   "name": "@spectre/opencode-plugin",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Spectre security plugin for OpenCode — intercepts writes, scans in real time",
+  "description": "Spectre security plugin for OpenCode \u2014 intercepts writes, scans in real time",
   "main": "./dist/index.js",
-  "scripts": { "build": "tsc", "test": "vitest run" },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run"
+  },
   "dependencies": {
-    "@spectre/scanner":     "workspace:*",
-    "@spectre/rules":       "workspace:*",
+    "@spectre/scanner": "workspace:*",
+    "@spectre/rules": "workspace:*",
     "@spectre/deploy-gate": "workspace:*",
-    "@opencode-ai/plugin":  "latest"
+    "@opencode-ai/plugin": "latest"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript":  "^5.4.0"
-  }
+    "typescript": "^5.4.0"
+  },
+  "type": "module"
 }

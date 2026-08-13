@@ -33,7 +33,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import * as path from "path";
 import * as fs from "fs";
-import { ScannerDaemon } from "@spectre/scanner";
+import { scanFile, defaultRulesDir } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
 import { runDeployGate } from "@spectre/deploy-gate";
 
@@ -88,17 +88,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
         properties: {},
       },
     },
-    {
-      name: "spectre_memory",
-      description:
-        "Read the project's security memory — previous findings, what was fixed, " +
-        "regressions, and the current posture score. Useful for understanding the " +
-        "security history of a codebase before making changes.",
-      inputSchema: {
-        type: "object",
-        properties: {},
-      },
-    },
   ],
 }));
 
@@ -120,13 +109,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
-      const scanner = new ScannerDaemon(
-        projectDir,
-        path.join(__dirname, "../../scanner/rules"),
-        path.join(projectDir, ".spectre-scan-results.json")
-      );
-
-      const result = await scanner.scanFile(filePath);
+      const result = scanFile(filePath, defaultRulesDir());
       const rulesLoader = new SpectreRulesLoader(projectDir);
       rulesLoader.load();
       const { active } = rulesLoader.applyToFindings(result.findings);
@@ -206,65 +189,6 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       const content = fs.readFileSync(rulesPath, "utf-8");
       return { content: [{ type: "text", text: content }] };
-    }
-
-    case "spectre_memory": {
-      const memDir = path.join(
-        process.env.HOME ?? "",
-        ".spectre",
-        "memory"
-      );
-      const projectId = require("crypto")
-        .createHash("sha256")
-        .update(projectDir)
-        .digest("hex")
-        .slice(0, 16);
-      const memPath = path.join(memDir, `${projectId}.json`);
-
-      if (!fs.existsSync(memPath)) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: "No security memory found for this project. Start a `spectre start` session to begin tracking.",
-            },
-          ],
-        };
-      }
-
-      const memory = JSON.parse(fs.readFileSync(memPath, "utf-8"));
-      const active = Object.values(memory.findings ?? {}).filter(
-        (f: any) => f.status === "active"
-      );
-      const fixed = memory.posture?.fixedTotal ?? 0;
-      const regressions = memory.posture?.regressions ?? 0;
-
-      const lines = [
-        `## Spectre security memory — ${path.basename(projectDir)}`,
-        `Last updated: ${memory.lastUpdated ?? "unknown"}`,
-        "",
-        `Active findings: ${active.length}`,
-        `Fixed to date:   ${fixed}`,
-        regressions > 0 ? `Regressions:     ${regressions}` : "",
-        "",
-      ];
-
-      if (active.length > 0) {
-        lines.push("Active findings:");
-        (active as any[]).slice(0, 8).forEach((f: any) => {
-          lines.push(
-            `  [${f.severity.toUpperCase()}] ${path.basename(f.file)} — ${f.title} (first seen: ${f.firstSeen?.slice(0, 10)})`
-          );
-        });
-      }
-
-      if (memory.compactedContext) {
-        lines.push("", "Recent session context:", memory.compactedContext);
-      }
-
-      return {
-        content: [{ type: "text", text: lines.filter(Boolean).join("\n") }],
-      };
     }
 
     default:

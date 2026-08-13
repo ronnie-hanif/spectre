@@ -41,12 +41,12 @@ without crying wolf so often I turn it off."
 |---|---|---|
 | `scanner` | Semgrep rules + secret detection. THE PRODUCT. | **compiles; scan engine extracted to `scan.ts`; eval green 7/7** |
 | `scanner/eval` | Harness proving recall + false-positive rate | **green: 18 vuln / 11 clean fixtures, expectation-matrix eval** |
-| `cli` | `spectre scan`, `spectre init`, `spectre watch` — nothing else | done — 3 commands, compile, scan + watch wired |
-| `mcp` | Exposes scan/report as MCP tools for Claude Code | written, unverified |
-| `opencode-plugin` | Intercepts writes in OpenCode, blocks insecure | written, unverified |
+| `cli` | `spectre scan`, `spectre init`, `spectre watch`, `spectre guard` — nothing else | done — 4 commands, compile, verified |
+| `mcp` | Exposes scan/report as MCP tools for Claude Code | **compiles; JSON-RPC verified (initialize + tools/list + spectre_scan)** |
+| `opencode-plugin` | Intercepts writes in OpenCode, blocks insecure | **rewritten against @opencode-ai/plugin 1.18 API; compiles; live-session verification pending** |
 | `pr-bot` | GitHub Action: security review on PRs. The wedge. | YAML only, needs the scan wired |
 | `rules` | `.spectrerules` loader | **compiles; verified (suppress + blockOn honored by `scan`)** |
-| `deploy-gate` | Pre-ship scorecard | written, unverified |
+| `deploy-gate` | Pre-ship scorecard | **compiles; runtime unverified** |
 | `shared` | Types | **compiles** |
 
 ### DEFERRED (moved to `future/`, do not ship)
@@ -97,6 +97,22 @@ plus all provider/OAuth/Vercel-gateway/model-router code.
 - This is the "launch Spectre and start working" mode: run it in one terminal
   while an AI agent (or human) edits in another.
 
+### 6.7 `spectre guard <agent> [path]`
+- The supervisor harness: launches an AI agent *under* Spectre supervision so
+  the user runs one command in a repo and works with a security-enforced agent.
+- `agent` ∈ {`opencode`, `claude`}. Errors with an install hint when the
+  agent's binary is not on PATH.
+- Registers Spectre's integration **idempotently** before spawn:
+  - `opencode`: adds the plugin (absolute path to the built plugin while
+    unpublished) to `opencode.json` `plugin` array + registers the MCP server.
+  - `claude`: merges `mcpServers.spectre` into `.claude/settings.json`
+    (node + absolute path to the built MCP server). Never clobbers other keys.
+- Spawns the agent with `cwd=path`, `stdio: inherit`; guard's exit code is the
+  agent's exit code. Config files persist after exit (removing Spectre =
+  removing those keys).
+- `--dry-run` prints the exact config changes without writing or spawning.
+- Spectre still calls no LLM: the agent owns the model; Spectre owns the gate.
+
 ---
 
 ## 7. The rules (verified state)
@@ -138,10 +154,11 @@ Not stars. Not feature count. These two.
 - Rules: **19 shipped, all verified against the corpus: 18/18 vuln fixtures
   caught, 0 findings across 11 clean files** (brew semgrep 1.172, 2026-08-13).
   3 unsound rules cut — see §7.
-- TypeScript: **shared + rules + scanner + cli now compile**
-  (`pnpm --filter @spectre/shared --filter @spectre/rules --filter @spectre/scanner --filter @spectre/cli build`).
-  CLI: `scan` + `init` + `watch` (live session daemon — wired & verified 2026-08-13).
-  mcp / opencode-plugin / pr-bot / deploy-gate still unverified.
+- TypeScript: **shared + rules + scanner + cli + deploy-gate + mcp + opencode-plugin
+  all compile.** CLI: `scan` + `init` + `watch` + `guard` (supervisor harness, §6.7).
+  MCP verified via JSON-RPC handshake + live tool call. opencode-plugin rewritten
+  against the real @opencode-ai/plugin 1.18 API (compile-verified; a live OpenCode
+  session with it is part of dogfooding). pr-bot still unwired.
 - Deferred packages (`sandbox`, `host-proxy`, `agent`, `arena`, `map`,
   `memory`, `plan`, `diff`, `tui`) + `apps/vscode-extension`: moved to
   `future/`. Not built, not shipped.

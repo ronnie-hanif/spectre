@@ -531,7 +531,7 @@ async function checkRowLevelSecurity(
   );
 
   for (const file of prismaFiles.slice(0, 30)) {
-    const content = fs.readFileSync(f, "utf-8");
+    const content = fs.readFileSync(file, "utf-8");
     const rel = path.relative(projectDir, file);
 
     if (/prisma\.\w+\.findMany\(\s*\)/.test(content)) {
