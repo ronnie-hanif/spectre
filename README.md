@@ -1,8 +1,24 @@
 # Spectre
 
-**Secure vibe coding harness.** Build fast. Ship safely.
+**The security layer for AI-written code.** It scans every change for
+vulnerabilities and blocks insecure code before it ships.
 
-Spectre wraps your AI coding agent in a hardened sandbox, scans every file write for security vulnerabilities in real time, blocks secrets from reaching git, and enforces a security gate before any deploy. It's designed for developers who move fast and want the safety net built in — not bolted on after.
+You're generating code with an AI agent (Claude Code, OpenCode, Cursor) faster
+than you can audit it. Spectre watches for the classics — SQL injection,
+hardcoded secrets, missing auth checks, IDOR — and stops them at the commit,
+in the PR, or mid-session, **without crying wolf**.
+
+**Verified on every commit:** 18/18 vulnerable fixtures caught, **0 false
+positives** across an 11-file clean corpus. Run the proof yourself:
+
+```sh
+sh packages/scanner/eval/run-eval.sh
+```
+
+> **Status (pre-release):** the scanner engine, CLI (`scan`/`init`), and the
+> rule corpus are built, tested, and eval-gated. The PR bot, MCP tools, and
+> OpenCode plugin are in the repo and compile but are not yet verified
+> end-to-end — they ship as the remaining v0.1 gates pass.
 
 ---
 
@@ -10,87 +26,131 @@ Spectre wraps your AI coding agent in a hardened sandbox, scans every file write
 
 | Layer | What happens |
 |---|---|
-| **Sandbox** | Every session runs in an isolated Docker container. No network egress, no system exec, no credential access. The agent can only touch your project files. |
-| **Real-time scanner** | Every file write triggers SAST analysis (Semgrep) + OWASP top 10 checks. Findings are surfaced inline with plain-language explanations — not just rule IDs. |
-| **Secret detection** | A pre-commit hook scans every staged file for API keys, tokens, and high-entropy strings. Commits are blocked until secrets are moved to env vars. |
-| **Pre-deploy gate** | Before any deploy, Spectre runs a full audit: dependency CVEs, auth/authz review, HTTP header checks, license scan. Generates a security scorecard. |
+| **Real-time scanner** | `spectre scan` runs Semgrep rules + a regex/entropy secret detector over your code. Findings print as `severity file:line title → fix`. Exit code `1` if anything is at/above your block threshold. |
+| **Secret detection** | Pre-commit hook (installed by `spectre init`) scans staged files for API keys, tokens, and high-entropy strings, and blocks the commit. |
+| **Project policy** | `.spectrerules` lets each repo set its block threshold (`critical`/`warning`/`info`), suppress specific rules, and ban/require packages. Committed to git so the team shares it. |
+| **PR bot** (in progress) | GitHub Action that scans changed files on each PR and posts inline review comments. Scaffolding ships with `spectre init`; the verified inline-comment path is the final v0.1 gate. |
+
+Spectre never calls an LLM, never runs your code, and needs no Docker. The
+agent you already use writes the code — Spectre proves it's safe.
 
 ---
 
-## Quick start
+## Install (from source — npm publish pending)
 
 ```bash
-# Install
-npm install -g spectre-cli
-
-# Start a session in your project
-cd my-project
-spectre start
-
-# The sandbox is now active. Use your AI agent as normal.
-# Spectre runs in the background — you'll see findings inline.
+git clone https://github.com/vercel-it/spectre.git && cd spectre
+brew install semgrep          # the only external dependency
+pnpm install && pnpm --filter @spectre/shared --filter @spectre/rules \
+               --filter @spectre/scanner --filter @spectre/cli build
+cd packages/cli && pnpm link --global
 ```
 
-Requires Docker Desktop (Mac/Windows) or Docker Engine (Linux).
+Requirements: Node ≥ 20, pnpm 9, [Semgrep](https://semgrep.dev).
+
+## Use
+
+```bash
+cd your-project
+spectre init     # scaffolds .spectrerules + git pre-commit hook + PR workflow (idempotent)
+spectre scan .   # full scan of the project
+```
+
+That's it. Every `git commit` now scans staged files and blocks on critical
+findings. To scan manually:
+
+```sh
+spectre scan src/                 # file or directory
+spectre scan --staged             # staged files only (what the hook runs)
+spectre scan --block-on warning   # stricter threshold than .spectrerules
+```
+
+Findings look like:
+
+```
+  critical  src/api/users.ts:42  User input is interpolated directly into a SQL query…
+            → Use parameterized queries
+  warning   src/api/login.ts:17  POST endpoint "/login" has no rate limiting…
+            → npm install express-rate-limit — then apply…
+
+  1 critical · 1 warning
+  ✗ spectre: blocked — findings at/above "critical" severity
+```
 
 ---
 
-## Architecture
+## What's scanned for
 
-Spectre is a pnpm monorepo with five packages:
+19 rules, all locked behind the eval corpus (a rule ships only if it catches
+its vulnerable fixture **and** produces zero findings on clean code):
+
+| Rule pack | Catches |
+|---|---|
+| `injection` | SQL injection via template literals · `eval()` / `new Function` · command injection |
+| `auth` | plaintext password comparison · JWT signed without expiry · MD5/SHA1 password hashing |
+| `xss` | `innerHTML` assigned dynamic data (`DOMPurify.sanitize()` exempted) |
+| `secrets` | hardcoded Anthropic & AWS keys (plus a 13-pattern + entropy detector for OpenAI, Stripe, GitHub, Slack, JWTs, private keys, DB URLs…) |
+| `rls` | unscoped Drizzle/Prisma reads · IDOR via route params without ownership checks |
+| `access-control` | auth POST routes without rate limiting (Express & Next.js) · login forms without CAPTCHA · balance read-modify-write races · Stripe charges without idempotency keys |
+
+## Project policy — `.spectrerules`
+
+```yaml
+version: 1
+blockOn: critical              # what fails the scan (critical | warning | info)
+suppressRules: []              # e.g. [ "spectre.jwt-no-expiry" ]
+bannedPackages: []
+requiredPackages: []           # e.g. [ helmet, bcrypt ]
+```
+
+## The metric that matters
+
+Not stars, not feature count — **false-positive rate**. A security tool that
+cries wolf gets uninstalled in a day. The eval harness asserts recall and
+precision on every change:
+
+- `packages/scanner/eval/fixtures/vuln/` — every vulnerable fixture declares
+  the rule IDs it must trigger (`// EXPECT: …`)
+- `packages/scanner/eval/fixtures/clean/` — every clean file must yield **zero**
+  findings
+
+Rule authoring law: no recall fixture, no shipping. No precision, no shipping.
+
+---
+
+## Project layout
 
 ```
 packages/
-  cli/          # spectre start / spectre status / spectre report
-  sandbox/      # Docker image + spawn orchestrator
-  scanner/      # Semgrep daemon + secret detector + OWASP rules
-  agent/        # Unix socket server inside the container
-  host-proxy/   # LLM API proxy on the host (only thing with network access)
-  shared/       # Types, constants, IPC protocol
-
-apps/
-  vscode-extension/   # VS Code sidebar + inline annotations
-  web-dashboard/      # Security scorecard UI (optional)
+  scanner/       # the product: Semgrep rules + secret detector + scan engine
+    rules/       # 19 YAML rules (6 packs, above)
+    eval/        # the harness that proves recall + 0 false positives
+  cli/           # spectre scan, spectre init — nothing else
+  rules/         # .spectrerules loader
+  shared/        # shared types
+  deploy-gate/   # pre-ship scorecard (written, unverified)
+  mcp/           # scan/deploy-gate as MCP tools for Claude Code (written, unverified)
+  opencode-plugin/  # intercepts writes in OpenCode (written, unverified)
+  pr-bot/        # GitHub Action: security review on PRs (in progress)
+future/          # deferred code (sandbox, agent-harness, model gateway) — kept, not shipped
 ```
-
----
-
-## Security model
-
-The core principle: **the AI agent is untrusted by default.**
-
-- The agent process runs as UID 1000 with `--cap-drop ALL`
-- Network is `--network none` — all LLM calls are proxied through the host
-- The root filesystem is `--read-only` — writes only to `/workspace` and `/tmp`
-- A custom seccomp profile blocks `execve`, `ptrace`, `mount`, `bpf`, and namespace syscalls
-- Resource limits: 512MB RAM, 1 CPU, 64 PIDs
-
-See [SECURITY.md](./SECURITY.md) for the full threat model.
-
----
-
-## Contributing
-
-Spectre is MIT licensed and welcoming contributions.
-
-- [Good first issues](https://github.com/spectre-dev/spectre/issues?q=label%3A%22good+first+issue%22)
-- [Architecture docs](./docs/architecture.md)
-- [Contributing guide](./CONTRIBUTING.md)
-
-Please read [SECURITY.md](./SECURITY.md) before submitting any security-related PRs.
-
----
 
 ## Roadmap
 
-- [ ] Semgrep custom rule authoring in the UI
-- [ ] GitHub Actions integration (run Spectre in CI)
-- [ ] Support for Podman + Lima (Docker-free sandboxing)
-- [ ] JetBrains plugin
-- [ ] Team policy enforcement (org-level security rules)
-- [ ] SBOM generation on deploy
+- [ ] Dogfood on real projects for two weeks; drive FP rate to ~0
+- [ ] PR bot posts verified inline comments on a real PR
+- [ ] Publish to npm (`npm install -g @spectre/cli`)
+- [ ] Verify MCP tools + OpenCode plugin end-to-end
+- [ ] Grow rule coverage (each new rule gated by the eval)
 
----
+Not in v0.1, by design: hosted dashboard, paid tiers, JetBrains plugin, SBOM,
+sandboxing, anything that calls an LLM.
+
+## Contributing
+
+Issues and PRs welcome. If you write a rule, it must come with a vulnerable
+fixture it catches **and** pass the clean corpus — the eval enforces both.
+See [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## License
 
