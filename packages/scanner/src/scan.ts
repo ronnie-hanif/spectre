@@ -290,6 +290,11 @@ function isScannableExtension(filePath: string): boolean {
   return SCANNABLE_EXTENSIONS.has(path.extname(filePath));
 }
 
+/** True for generated/vendored/test-fixture paths never worth scanning. */
+export function shouldIgnorePath(filePath: string): boolean {
+  return IGNORE_PATTERNS.some((p) => p.test(filePath));
+}
+
 function walkDir(dir: string): string[] {
   const results: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

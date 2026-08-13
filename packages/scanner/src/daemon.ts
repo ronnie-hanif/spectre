@@ -8,6 +8,7 @@ import {
   getStagedFiles,
   scanFile,
   SCANNABLE_EXTENSIONS,
+  shouldIgnorePath,
   type SecretFinding,
 } from "./scan";
 
@@ -19,13 +20,13 @@ export type { Finding, ScanResult, Severity, SecretFinding };
 export class ScannerDaemon extends EventEmitter {
   private workspace: string;
   private rulesPath: string;
-  private outputPath: string;
+  private outputPath?: string;
   private results: Map<string, ScanResult> = new Map();
   private watcher: fs.FSWatcher | null = null;
   private debounceTimers: Map<string, NodeJS.Timeout> = new Map();
-  private ready = false;
 
-  constructor(workspace: string, rulesPath: string, outputPath: string) {
+  /** outputPath is optional — omit it for advisor sessions (spectre watch). */
+  constructor(workspace: string, rulesPath: string, outputPath?: string) {
     super();
     this.workspace = workspace;
     this.rulesPath = rulesPath;
@@ -36,9 +37,10 @@ export class ScannerDaemon extends EventEmitter {
     this.watcher = fs.watch(
       this.workspace,
       { recursive: true },
-      (event, filename) => {
+      (_event, filename) => {
         if (!filename) return;
         const fullPath = path.join(this.workspace, filename);
+        if (shouldIgnorePath(fullPath)) return;
         if (!SCANNABLE_EXTENSIONS.has(path.extname(fullPath))) return;
 
         // Debounce — wait 300ms after last write before scanning
@@ -57,8 +59,8 @@ export class ScannerDaemon extends EventEmitter {
 
     this.emit("ready");
 
-    // Initial scan of workspace
-    this.scanWorkspace();
+    // Initial scan of workspace (async — yields so the session stays responsive)
+    void this.scanWorkspace();
   }
 
   stop(): void {
@@ -78,10 +80,15 @@ export class ScannerDaemon extends EventEmitter {
 
   // ── Workspace scan ──────────────────────────────────────────────────────────
 
-  private scanWorkspace(): void {
-    for (const file of collectScannableFiles(this.workspace)) {
-      this.scan(file);
+  private async scanWorkspace(): Promise<void> {
+    const files = collectScannableFiles(this.workspace);
+    for (let i = 0; i < files.length; i++) {
+      this.scan(files[i]);
+      // Yield every 5 files — semgrep is synchronous, this keeps signals
+      // and watch events flowing on large repos.
+      if (i % 5 === 4) await new Promise((r) => setImmediate(r));
     }
+    this.emit("initial-scan-complete");
   }
 
   // ── Staged files scanner (called by git pre-commit hook) ────────────────────
@@ -98,6 +105,7 @@ export class ScannerDaemon extends EventEmitter {
   // ── Helpers ─────────────────────────────────────────────────────────────────
 
   private flushResults(): void {
+    if (!this.outputPath) return;
     const all = Object.fromEntries(this.results.entries());
     fs.writeFileSync(this.outputPath, JSON.stringify(all, null, 2));
   }

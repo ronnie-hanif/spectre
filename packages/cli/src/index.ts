@@ -4,6 +4,7 @@ import * as path from "path";
 import type { Severity } from "@spectre/shared";
 import { runScan } from "./scan";
 import { runInit } from "./init";
+import { runWatch } from "./watch";
 
 const VERSION = "0.1.0";
 
@@ -41,6 +42,20 @@ program
   .command("init [projectDir]")
   .description("Scaffold .spectrerules, a git pre-commit hook, and the PR bot workflow")
   .action(async (projectDir = ".") => runInit(path.resolve(projectDir)));
+
+// ─── spectre watch ────────────────────────────────────────────────────────────
+
+program
+  .command("watch [path]")
+  .description("Live session: scan the workspace, then stream findings on every write")
+  .action(async (target = ".") => {
+    try {
+      await runWatch(target);
+    } catch (err: any) {
+      console.error("  spectre watch failed: " + err.message);
+      process.exit(2);
+    }
+  });
 
 program.parse(process.argv);
 if (!process.argv.slice(2).length) program.outputHelp();

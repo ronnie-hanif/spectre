@@ -26,7 +26,7 @@ sh packages/scanner/eval/run-eval.sh
 
 | Layer | What happens |
 |---|---|
-| **Real-time scanner** | `spectre scan` runs Semgrep rules + a regex/entropy secret detector over your code. Findings print as `severity file:line title → fix`. Exit code `1` if anything is at/above your block threshold. |
+| **Real-time scanner** | `spectre watch` runs a live session: scans your workspace, then rescans every file as it's written (by you or your AI agent) and streams only new findings. `spectre scan` does the same on demand for CI/hooks. |
 | **Secret detection** | Pre-commit hook (installed by `spectre init`) scans staged files for API keys, tokens, and high-entropy strings, and blocks the commit. |
 | **Project policy** | `.spectrerules` lets each repo set its block threshold (`critical`/`warning`/`info`), suppress specific rules, and ban/require packages. Committed to git so the team shares it. |
 | **PR bot** (in progress) | GitHub Action that scans changed files on each PR and posts inline review comments. Scaffolding ships with `spectre init`; the verified inline-comment path is the final v0.1 gate. |
@@ -53,11 +53,14 @@ Requirements: Node ≥ 20, pnpm 9, [Semgrep](https://semgrep.dev).
 ```bash
 cd your-project
 spectre init     # scaffolds .spectrerules + git pre-commit hook + PR workflow (idempotent)
-spectre scan .   # full scan of the project
+spectre watch    # live session — streams findings as code is written
 ```
 
-That's it. Every `git commit` now scans staged files and blocks on critical
-findings. To scan manually:
+That's the workflow: leave `spectre watch` running in one terminal while your
+AI agent (or you) writes code in another. Every save is rescanned within a
+second; only *new* findings print, and files announce when they go clean. Every
+`git commit` scans staged files and blocks on critical findings. To scan
+manually:
 
 ```sh
 spectre scan src/                 # file or directory
@@ -125,7 +128,7 @@ packages/
   scanner/       # the product: Semgrep rules + secret detector + scan engine
     rules/       # 19 YAML rules (6 packs, above)
     eval/        # the harness that proves recall + 0 false positives
-  cli/           # spectre scan, spectre init — nothing else
+  cli/           # spectre scan, spectre init, spectre watch — nothing else
   rules/         # .spectrerules loader
   shared/        # shared types
   deploy-gate/   # pre-ship scorecard (written, unverified)

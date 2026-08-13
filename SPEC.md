@@ -41,7 +41,7 @@ without crying wolf so often I turn it off."
 |---|---|---|
 | `scanner` | Semgrep rules + secret detection. THE PRODUCT. | **compiles; scan engine extracted to `scan.ts`; eval green 7/7** |
 | `scanner/eval` | Harness proving recall + false-positive rate | **green: 18 vuln / 11 clean fixtures, expectation-matrix eval** |
-| `cli` | `spectre scan`, `spectre init` — nothing else | **done — trimmed to 2 commands, compiles, scan wired** |
+| `cli` | `spectre scan`, `spectre init`, `spectre watch` — nothing else | done — 3 commands, compile, scan + watch wired |
 | `mcp` | Exposes scan/report as MCP tools for Claude Code | written, unverified |
 | `opencode-plugin` | Intercepts writes in OpenCode, blocks insecure | written, unverified |
 | `pr-bot` | GitHub Action: security review on PRs. The wedge. | YAML only, needs the scan wired |
@@ -86,6 +86,17 @@ plus all provider/OAuth/Vercel-gateway/model-router code.
 - Exposes `spectre_scan`, `spectre_deploy_gate`, `spectre_rules` as MCP tools.
 - Lets Claude Code call the scanner natively mid-session.
 
+### 6.6 `spectre watch [path]`
+- Long-lived session: scans the workspace once, then watches for writes
+  (300ms debounce) and rescans changed files. Advisory only — no exit codes,
+  never blocks.
+- Prints only NEW findings per file per event; a file going clean prints `✓`.
+- Same rules + `.spectrerules` policy as `spectre scan` (suppress + blockOn
+  respected for display; nothing is blocked).
+- Ctrl+C ends with a session summary (files scanned, open findings).
+- This is the "launch Spectre and start working" mode: run it in one terminal
+  while an AI agent (or human) edits in another.
+
 ---
 
 ## 7. The rules (verified state)
@@ -129,7 +140,7 @@ Not stars. Not feature count. These two.
   3 unsound rules cut — see §7.
 - TypeScript: **shared + rules + scanner + cli now compile**
   (`pnpm --filter @spectre/shared --filter @spectre/rules --filter @spectre/scanner --filter @spectre/cli build`).
-  CLI trimmed to `scan` + `init`; old harness commands deleted.
+  CLI: `scan` + `init` + `watch` (live session daemon — wired & verified 2026-08-13).
   mcp / opencode-plugin / pr-bot / deploy-gate still unverified.
 - Deferred packages (`sandbox`, `host-proxy`, `agent`, `arena`, `map`,
   `memory`, `plan`, `diff`, `tui`) + `apps/vscode-extension`: moved to
@@ -163,7 +174,8 @@ that's avoidance. Compile, wire, dogfood, measure.
 - [x] `spectre scan` catches all fixtures, 0 false positives on clean corpus
 - [x] eval corpus ≥ 15 vuln + 10 clean, green (18 vuln / 11 clean)
 - [x] rls.yaml + access-control.yaml either verified or removed (verified after fixes; 3 rules removed)
-- [ ] `spectre init` scaffolds hook + PR bot idempotently
+- [x] `spectre init` scaffolds hook + PR bot idempotently
+- [x] `spectre watch` session verified live (write vuln file → finding streams; fix → clean ✓)
 - [ ] Used on ≥1 real project for 2 weeks; false-positive rate measured and low
 - [ ] README + MIT license + public repo + v0.1.0 tag
 - [ ] PR bot posts a real inline comment on a real PR
