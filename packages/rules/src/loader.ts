@@ -166,7 +166,7 @@ export class SpectreRulesLoader {
 
     return `# .spectrerules — Spectre security policy for this project
 # Committed to git so the whole team shares the same rules.
-# https://github.com/spectre-dev/spectre/docs/rules
+# https://github.com/vercel-it/spectre/docs/rules
 
 version: 1
 
@@ -180,11 +180,9 @@ bannedPackages: []
 #  - node-fetch   # example: use built-in fetch
 
 # Packages that must be present (deploy gate will fail without them)
-requiredPackages: []
-#  - helmet
+${extras ? "" : "requiredPackages: []\n"}#  - helmet
 #  - bcrypt
-${extras}
-# Suppress specific Semgrep rule IDs for this project
+${extras}# Suppress specific Semgrep rule IDs for this project
 suppressRules: []
 #  - spectre.jwt-no-expiry   # example: we handle expiry elsewhere
 
