@@ -1,0 +1,20 @@
+{
+  "name": "@spectre/mcp",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Spectre MCP server — scan, deploy gate, and rules as MCP tools",
+  "main": "./dist/index.js",
+  "bin": { "spectre-mcp": "./dist/index.js" },
+  "type": "module",
+  "scripts": { "build": "tsc", "test": "vitest run" },
+  "dependencies": {
+    "@spectre/scanner":              "workspace:*",
+    "@spectre/rules":                "workspace:*",
+    "@spectre/deploy-gate":          "workspace:*",
+    "@modelcontextprotocol/sdk":     "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript":  "^5.4.0"
+  }
+}

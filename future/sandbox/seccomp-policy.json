@@ -1,0 +1,155 @@
+{
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_AARCH64"],
+  "syscalls": [
+    {
+      "comment": "Allow safe file I/O",
+      "names": [
+        "read", "write", "open", "openat", "close",
+        "stat", "fstat", "lstat", "lseek", "mmap",
+        "mprotect", "munmap", "brk", "pread64", "pwrite64",
+        "readv", "writev", "access", "dup", "dup2",
+        "getdents", "getdents64", "readlink", "readlinkat",
+        "rename", "renameat", "unlink", "unlinkat",
+        "mkdir", "mkdirat", "rmdir", "chmod", "fchmod",
+        "truncate", "ftruncate", "fallocate",
+        "utimensat", "futimesat"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "comment": "Allow process management (no fork-exec of arbitrary binaries)",
+      "names": [
+        "exit", "exit_group", "wait4", "waitid",
+        "getpid", "getppid", "gettid",
+        "getuid", "getgid", "geteuid", "getegid",
+        "setuid", "setgid",
+        "getgroups", "setgroups",
+        "kill", "tgkill", "rt_sigaction", "rt_sigprocmask",
+        "rt_sigreturn", "rt_sigsuspend", "sigaltstack",
+        "nanosleep", "clock_nanosleep", "clock_gettime",
+        "gettimeofday", "time", "times"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "comment": "Allow memory management",
+      "names": [
+        "mmap", "munmap", "mprotect", "mremap", "madvise",
+        "mlock", "munlock", "mincore", "msync",
+        "shmget", "shmat", "shmctl", "shmdt"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "comment": "Allow IPC primitives used by Node.js / agent",
+      "names": [
+        "socket", "connect", "accept", "accept4",
+        "sendto", "recvfrom", "sendmsg", "recvmsg",
+        "bind", "listen", "getsockname", "getpeername",
+        "getsockopt", "setsockopt", "shutdown",
+        "pipe", "pipe2", "socketpair",
+        "eventfd", "eventfd2", "epoll_create", "epoll_create1",
+        "epoll_ctl", "epoll_wait", "epoll_pwait",
+        "select", "pselect6", "poll", "ppoll",
+        "inotify_init", "inotify_init1", "inotify_add_watch",
+        "inotify_rm_watch", "timerfd_create", "timerfd_settime",
+        "timerfd_gettime", "signalfd", "signalfd4"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "comment": "Allow thread primitives (Node.js worker threads)",
+      "names": [
+        "clone", "futex", "set_robust_list", "get_robust_list",
+        "set_tid_address", "arch_prctl",
+        "sched_yield", "sched_getaffinity", "sched_setaffinity"
+      ],
+      "action": "SCMP_ACT_ALLOW",
+      "args": [
+        {
+          "comment": "clone only with CLONE_THREAD — no new namespaces",
+          "index": 0,
+          "value": 268435456,
+          "op": "SCMP_CMP_MASKED_EQ"
+        }
+      ]
+    },
+    {
+      "comment": "Allow miscellaneous safe syscalls",
+      "names": [
+        "getcwd", "chdir", "fchdir",
+        "fcntl", "ioctl", "fsync", "fdatasync",
+        "getrlimit", "setrlimit", "prlimit64",
+        "uname", "sysinfo",
+        "prctl", "capget",
+        "getrandom", "memfd_create",
+        "statx", "statfs", "fstatfs"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+
+    {
+      "comment": "BLOCK: exec — agent cannot spawn new processes or run arbitrary binaries",
+      "names": ["execve", "execveat"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "comment": "BLOCK: mount/unmount — prevent filesystem manipulation",
+      "names": ["mount", "umount2", "pivot_root", "chroot"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "comment": "BLOCK: ptrace — prevent debugging/inspection of other processes",
+      "names": ["ptrace"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "comment": "BLOCK: new namespace creation — prevent container escape vectors",
+      "names": ["unshare", "setns"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "comment": "BLOCK: kernel module loading",
+      "names": ["init_module", "finit_module", "delete_module"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "comment": "BLOCK: raw sockets and packet capture",
+      "names": ["socket"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1,
+      "args": [
+        {
+          "comment": "Block AF_PACKET (raw network access)",
+          "index": 0,
+          "value": 17,
+          "op": "SCMP_CMP_EQ"
+        }
+      ]
+    },
+    {
+      "comment": "BLOCK: perf events — used in some kernel exploit chains",
+      "names": ["perf_event_open"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "comment": "BLOCK: keyring — prevent access to host kernel keyring",
+      "names": ["add_key", "request_key", "keyctl"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    },
+    {
+      "comment": "BLOCK: bpf — eBPF programs can be used for privilege escalation",
+      "names": ["bpf"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 1
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+rules:
+  - id: spectre.sql-injection-template-literal
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      User input is interpolated directly into a SQL query. Use parameterized
+      queries instead — db.query('SELECT * FROM users WHERE id = $1', [id]).
+    metadata: { cwe: CWE-89, owasp: "A03:2021 Injection" }
+    patterns:
+      - pattern-either:
+          - pattern: $DB.query(`...${...}...`)
+          - pattern: $DB.execute(`...${...}...`)
+          - pattern: $DB.raw(`...${...}...`)
+
+  - id: spectre.eval-user-input
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      eval() executes arbitrary code. Never call it with user-controlled input.
+    metadata: { cwe: CWE-95, owasp: "A03:2021 Injection" }
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: new Function(...)
+
+  - id: spectre.command-injection
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Shell command built with interpolated input enables command injection.
+      Use execFile() with an argument array instead.
+    metadata: { cwe: CWE-78, owasp: "A03:2021 Injection" }
+    patterns:
+      - pattern-either:
+          - pattern: $CP.exec(`...${...}...`)
+          - pattern: $CP.execSync(`...${...}...`)

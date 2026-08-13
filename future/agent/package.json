@@ -1,0 +1,16 @@
+{
+  "name": "@spectre/agent",
+  "version": "0.1.0",
+  "license": "MIT",
+  "main": "./dist/server.js",
+  "scripts": { "build": "tsc", "test": "vitest run" },
+  "dependencies": {
+    "@spectre/scanner": "workspace:*",
+    "@spectre/shared":  "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript":  "^5.4.0",
+    "vitest":      "^1.6.0"
+  }
+}

@@ -1,0 +1,73 @@
+rules:
+
+  # ── Drizzle ORM without user filter ──────────────────────────────────────
+
+  - id: spectre.rls-drizzle-no-user-filter
+    patterns:
+      - pattern-either:
+          - pattern: return db.select().from($TABLE)
+          - pattern: $X = db.select().from($TABLE)
+          - pattern: await db.select().from($TABLE)
+    message: >
+      Drizzle query on "$TABLE" has no .where() clause. If this endpoint is
+      user-facing, every authenticated user will receive all rows. Add a
+      .where(eq($TABLE.userId, session.user.id)) filter or enable Postgres RLS.
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      cwe: CWE-284
+      owasp: "A01:2021 Broken Access Control"
+      fix: "Add .where(eq(table.userId, ctx.session.user.id))"
+
+  - id: spectre.rls-drizzle-find-many-no-filter
+    patterns:
+      - pattern: db.query.$TABLE.findMany()
+      - pattern-not: 'db.query.$TABLE.findMany({where: ..., ...})'
+    message: >
+      findMany() on "$TABLE" with no where clause returns all rows.
+      Scope results to the current user or enable RLS on the table.
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      cwe: CWE-284
+      owasp: "A01:2021 Broken Access Control"
+      fix: "Add where: eq(table.userId, session.userId) to findMany()"
+
+  # ── Prisma without user filter ────────────────────────────────────────────
+
+  - id: spectre.rls-prisma-findmany-no-where
+    patterns:
+      - pattern: prisma.$MODEL.findMany()
+      - pattern-not: 'prisma.$MODEL.findMany({where: ..., ...})'
+    message: >
+      prisma.$MODEL.findMany() called without a where clause. This returns
+      all records in the table. If this runs in a user context, add
+      where: { userId: session.user.id } to scope to the current user.
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      cwe: CWE-284
+      owasp: "A01:2021 Broken Access Control"
+      fix: "Add where: { userId: session.user.id } to findMany()"
+
+  # ── Direct ID-based route params without ownership check ─────────────────
+
+  - id: spectre.rls-id-param-no-ownership-check
+    patterns:
+      - pattern: |
+          const $X = req.params.$ID
+          ...
+          const $RES = await $DB.$TABLE.findUnique({where: {id: $X}})
+          return $RES
+    message: >
+      A route parameter ID is used directly in a DB lookup with no ownership
+      verification before returning the result. This is IDOR (Insecure Direct
+      Object Reference) — the most common data-leak finding in pentests.
+      After fetching the record, verify result.userId === session.user.id
+      before returning it, or return a 404 (not 403) to avoid user enumeration.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: CWE-639
+      owasp: "A01:2021 Broken Access Control"
+      fix: "After fetch: if (result.userId !== session.user.id) return res.status(404).json({ error: 'Not found' })"

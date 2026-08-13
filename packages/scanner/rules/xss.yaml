@@ -1,0 +1,13 @@
+rules:
+  - id: spectre.xss-innerhtml
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Assigning to innerHTML with dynamic data enables XSS. Use textContent
+      or sanitize with DOMPurify.
+    metadata: { cwe: CWE-79, owasp: "A03:2021 Injection" }
+    patterns:
+      - pattern: $EL.innerHTML = $X
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+      - pattern-not: $EL.innerHTML = sanitizeHTML(...)

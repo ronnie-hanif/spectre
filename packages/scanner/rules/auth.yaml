@@ -1,0 +1,32 @@
+rules:
+  - id: spectre.plaintext-password-compare
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      Passwords compared as plain strings. Use bcrypt.compare() or argon2.verify().
+    metadata: { cwe: CWE-256, owasp: "A02:2021 Cryptographic Failures" }
+    patterns:
+      - pattern-either:
+          - pattern: $X.password === $Y
+          - pattern: $X.password == $Y
+
+  - id: spectre.jwt-no-expiry
+    languages: [typescript, javascript]
+    severity: WARNING
+    message: >
+      JWT signed without expiry. Add { expiresIn: '15m' } to jwt.sign().
+    metadata: { cwe: CWE-613 }
+    patterns:
+      - pattern: jwt.sign($P, $S)
+      - pattern-not: jwt.sign($P, $S, {...})
+
+  - id: spectre.weak-password-hash
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >
+      MD5/SHA1/SHA256 are too fast for passwords. Use bcrypt or argon2.
+    metadata: { cwe: CWE-916, owasp: "A02:2021 Cryptographic Failures" }
+    patterns:
+      - pattern-either:
+          - pattern: crypto.createHash("md5")
+          - pattern: crypto.createHash("sha1")

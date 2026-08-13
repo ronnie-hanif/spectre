@@ -1,0 +1,147 @@
+name: Spectre security review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: write
+  contents: read
+
+jobs:
+  spectre-scan:
+    name: Security scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Semgrep
+        run: pip install semgrep --break-system-packages
+
+      - name: Install Spectre scanner
+        run: npm install -g @spectre/cli
+
+      - name: Get changed files
+        id: changed
+        run: |
+          git diff --name-only origin/${{ github.base_ref }}...HEAD \
+            | grep -E '\.(ts|tsx|js|jsx|mjs|py|go|rb|php)$' \
+            | head -100 \
+            > changed-files.txt
+          echo "count=$(wc -l < changed-files.txt)" >> $GITHUB_OUTPUT
+          cat changed-files.txt
+
+      - name: Run Spectre scan
+        if: steps.changed.outputs.count > 0
+        id: scan
+        run: |
+          spectre scan \
+            --files changed-files.txt \
+            --format json \
+            --output scan-results.json
+          echo "exit_code=$?" >> $GITHUB_OUTPUT
+        continue-on-error: true
+
+      - name: Post PR review comments
+        if: steps.changed.outputs.count > 0
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+
+            // Read scan results
+            let results = {}
+            try {
+              results = JSON.parse(fs.readFileSync('scan-results.json', 'utf-8'))
+            } catch {
+              console.log('No scan results found')
+              return
+            }
+
+            // Collect all findings across files
+            const allFindings = Object.values(results).flatMap(r => r.findings || [])
+            const critical = allFindings.filter(f => f.severity === 'critical')
+            const warnings = allFindings.filter(f => f.severity === 'warning')
+
+            if (allFindings.length === 0) {
+              // Post a clean bill of health
+              await github.rest.pulls.createReview({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: context.payload.pull_request.number,
+                event: 'COMMENT',
+                body: [
+                  '## Spectre security scan — clean ✓',
+                  '',
+                  'No security findings in the changed files.',
+                  '',
+                  `Scanned ${Object.keys(results).length} files · Powered by [Spectre](https://github.com/spectre-dev/spectre)`
+                ].join('\n')
+              })
+              return
+            }
+
+            // Build inline comments for each finding
+            const comments = []
+            for (const [filePath, result] of Object.entries(results)) {
+              for (const finding of result.findings || []) {
+                const icon = finding.severity === 'critical' ? '🔴' : '🟡'
+                const body = [
+                  `${icon} **${finding.severity.toUpperCase()}: ${finding.title}**`,
+                  '',
+                  finding.description,
+                  '',
+                  `**Fix:** ${finding.fix}`,
+                  finding.owasp ? `**OWASP:** ${finding.owasp}` : '',
+                  finding.cwe   ? `**CWE:** ${finding.cwe}` : '',
+                ].filter(Boolean).join('\n')
+
+                comments.push({
+                  path: filePath.replace(process.cwd() + '/', ''),
+                  line: finding.line,
+                  body
+                })
+              }
+            }
+
+            // Summary review body
+            const score = Math.max(0, 100 - critical.length * 25 - warnings.length * 8)
+            const scoreBar = '█'.repeat(Math.round(score / 10)) + '░'.repeat(10 - Math.round(score / 10))
+            const deployStatus = critical.length > 0 ? '🚫 **Deploy blocked**' : '✅ **Deploy allowed**'
+
+            const summary = [
+              '## Spectre security scan',
+              '',
+              `${deployStatus} · Score: **${score}/100** \`${scoreBar}\``,
+              '',
+              critical.length > 0 ? `🔴 **${critical.length} critical** finding${critical.length > 1 ? 's' : ''} — must fix before merging` : '🔴 No critical findings',
+              warnings.length > 0 ? `🟡 **${warnings.length} warning${warnings.length > 1 ? 's' : ''}** — should review` : '🟡 No warnings',
+              '',
+              'Inline comments have been added to the affected lines.',
+              '',
+              `Powered by [Spectre](https://github.com/spectre-dev/spectre) · [Dismiss findings](https://github.com/spectre-dev/spectre/docs/suppress) if they are false positives`
+            ].join('\n')
+
+            // Post review with inline comments
+            await github.rest.pulls.createReview({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.payload.pull_request.number,
+              event: critical.length > 0 ? 'REQUEST_CHANGES' : 'COMMENT',
+              body: summary,
+              comments: comments.slice(0, 30) // GitHub limits inline comments per review
+            })
+
+            // Fail the check if critical findings exist
+            if (critical.length > 0) {
+              core.setFailed(`Spectre found ${critical.length} critical security issue${critical.length > 1 ? 's' : ''}. Fix them before merging.`)
+            }

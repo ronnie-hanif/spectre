@@ -1,0 +1,196 @@
+rules:
+
+  # ── Express routes without rate limiting ──────────────────────────────────
+
+  - id: spectre.rate-limit-express-auth-route-unprotected
+    patterns:
+      - pattern: $APP.post($PATH, ...)
+      - metavariable-regex:
+          metavariable: $PATH
+          regex: "(?i).*/?(auth/)?(login|register|signup|forgot-password|reset-password).*"
+      - pattern-not: $APP.post($PATH, rateLimit(...), ...)
+      - pattern-not: $APP.post($PATH, limiter, ...)
+      - pattern-not: $APP.post($PATH, rateLimiter, ...)
+      - pattern-not: $APP.post($PATH, apiLimiter, ...)
+      - pattern-not: $APP.post($PATH, authLimiter, ...)
+      - pattern-not: $APP.post($PATH, loginLimiter, ...)
+      - pattern-not: $APP.post($PATH, limit(...), ...)
+    message: >
+      This auth endpoint has no rate limiting middleware. Without it, attackers
+      can make thousands of login attempts per minute (credential stuffing),
+      flood registration with fake accounts, or abuse password reset to send
+      spam. One bot attack can burn through your email quota and generate
+      $500+ in cloud costs in minutes.
+      Apply rate limiting: const limiter = rateLimit({ windowMs: 60_000, max: 10 })
+      then use it: app.post('/login', limiter, handler)
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: CWE-307
+      owasp: "A07:2021 Identification and Authentication Failures"
+      fix: "import rateLimit from 'express-rate-limit'; const limiter = rateLimit({ windowMs: 60_000, max: 10 }); app.post('/login', limiter, handler)"
+
+  - id: spectre.rate-limit-express-api-unprotected
+    patterns:
+      - pattern: app.post($PATH, $HANDLER)
+      - pattern-not: app.post($PATH, rateLimit(...), ...)
+      - pattern-not: app.post($PATH, limiter, ...)
+      - pattern-not: app.post($PATH, rateLimiter, ...)
+      - pattern-not: app.post($PATH, apiLimiter, ...)
+      - pattern-not: app.post($PATH, authLimiter, ...)
+      - pattern-not: app.post($PATH, limit(...), ...)
+    message: >
+      POST endpoint "$PATH" has no rate limiting. Public POST routes without
+      limits can be abused for spam, scraping, or resource exhaustion.
+      Add express-rate-limit or use Vercel's built-in rate limiting.
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      cwe: CWE-770
+      owasp: "A07:2021 Identification and Authentication Failures"
+      fix: "npm install express-rate-limit — then apply: app.post(path, rateLimit({ windowMs: 60_000, max: 100 }), handler)"
+
+  # ── Next.js API routes without rate limiting ──────────────────────────────
+
+  - id: spectre.rate-limit-nextjs-route-unprotected
+    patterns:
+      - pattern-either:
+          - pattern: |
+              export async function POST(req: Request) {
+                ...
+              }
+          - pattern: |
+              export async function POST(request: NextRequest) {
+                ...
+              }
+      - pattern-not: |
+          export async function POST(...) {
+            ...
+            ratelimit(...)
+            ...
+          }
+      - pattern-not: |
+          export async function POST(...) {
+            ...
+            checkRateLimit(...)
+            ...
+          }
+      - pattern-not: |
+          export async function POST(...) {
+            ...
+            upstash(...)
+            ...
+          }
+      - pattern-not: |
+          export async function POST(...) {
+            ...
+            ratelimit.limit(...)
+            ...
+          }
+    message: >
+      Next.js POST route handler has no rate limiting. Apply Upstash ratelimit
+      (works on Vercel Edge) or check the IP against a Redis counter.
+      Without this, a single bot can exhaust your serverless function budget.
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      cwe: CWE-770
+      owasp: "A07:2021 Identification and Authentication Failures"
+      fix: "import { Ratelimit } from '@upstash/ratelimit'; const ratelimit = new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(10, '60 s') })"
+
+  # ── No CAPTCHA on auth forms ──────────────────────────────────────────────
+
+  - id: spectre.captcha-missing-login-form
+    patterns:
+      - pattern-either:
+          - pattern: |
+              <form ...>
+                ...
+                <input ... type="password" ... />
+                ...
+                <button ... type="submit" ... />
+                ...
+              </form>
+          - pattern: |
+              <form ...>
+                ...
+                <input ... name="password" ... />
+                ...
+              </form>
+      - pattern-not: |
+          <form ...>
+            ...
+            <Turnstile ... />
+            ...
+          </form>
+      - pattern-not: |
+          <form ...>
+            ...
+            <ReCAPTCHA ... />
+            ...
+          </form>
+      - pattern-not: |
+          <form ...>
+            ...
+            hcaptcha
+            ...
+          </form>
+    message: >
+      Login form has no CAPTCHA or bot protection. Without it, attackers run
+      automated credential stuffing attacks — trying millions of leaked
+      username/password combinations at full speed.
+      Add Cloudflare Turnstile (free, invisible to real users):
+      npm install @marsidev/react-turnstile
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      cwe: CWE-307
+      owasp: "A07:2021 Identification and Authentication Failures"
+      fix: "Add Cloudflare Turnstile: import { Turnstile } from '@marsidev/react-turnstile'; <Turnstile siteKey={process.env.TURNSTILE_SITE_KEY} />"
+
+  # ── Race condition in payment/balance updates ─────────────────────────────
+
+  - id: spectre.race-condition-balance-update
+    patterns:
+      - pattern-either:
+          - pattern: |
+              const $BALANCE = await $DB.$TABLE.findUnique(...)
+              ...
+              await $DB.$TABLE.update({data: {$FIELD: $BALANCE.$FIELD - $AMOUNT}})
+          - pattern: |
+              const $USER = await $DB.$TABLE.findFirst(...)
+              ...
+              await $DB.$TABLE.update({data: {credits: $USER.credits - $X}})
+          - pattern: |
+              const $ROW = await db.select().from($TABLE)
+              ...
+              await db.update($TABLE).set({balance: $ROW.balance - $AMT})
+    message: >
+      Read-then-update pattern on a balance/credit field without a transaction
+      or atomic increment. This is a TOCTOU race condition — if two requests
+      arrive simultaneously, both read the same balance and both deduct from it,
+      resulting in double-spend. The pentester who found a double-charge in a
+      payment system found exactly this pattern.
+      Use an atomic update: UPDATE table SET balance = balance - $amount WHERE id = $id AND balance >= $amount
+      or wrap in a database transaction.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: CWE-362
+      owasp: "A04:2021 Insecure Design"
+      fix: "Use atomic SQL: db.execute(sql`UPDATE ${table} SET balance = balance - ${amount} WHERE id = ${id} AND balance >= ${amount}`) or wrap in a transaction"
+
+  - id: spectre.race-condition-stripe-no-idempotency
+    patterns:
+      - pattern: 'stripe.paymentIntents.create({...})'
+      - pattern-not: 'stripe.paymentIntents.create({...}, {idempotencyKey: ...})'
+    message: >
+      Stripe paymentIntent created without an idempotency key. If the request
+      is retried (network error, user double-click), Stripe will create a
+      duplicate charge. Always pass a unique idempotencyKey per payment attempt.
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      cwe: CWE-362
+      owasp: "A04:2021 Insecure Design"
+      fix: "stripe.paymentIntents.create({ ... }, { idempotencyKey: `payment-${userId}-${orderId}` })"

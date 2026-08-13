@@ -1,0 +1,92 @@
+{
+  "name": "spectre-vscode",
+  "displayName": "Spectre",
+  "description": "Secure vibe coding harness — real-time security scanning for AI-generated code",
+  "version": "0.1.0",
+  "license": "MIT",
+  "publisher": "spectre-dev",
+  "repository": "https://github.com/spectre-dev/spectre",
+  "engines": { "vscode": "^1.88.0" },
+  "categories": ["Linters", "Other"],
+  "keywords": ["security", "AI", "vibe coding", "sandbox", "scanner"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "spectre.start",
+        "title": "Spectre: Start sandbox session"
+      },
+      {
+        "command": "spectre.stop",
+        "title": "Spectre: Stop sandbox session"
+      },
+      {
+        "command": "spectre.report",
+        "title": "Spectre: Generate security report"
+      },
+      {
+        "command": "spectre.showFindings",
+        "title": "Spectre: Show findings"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "spectre",
+          "title": "Spectre",
+          "icon": "$(shield)"
+        }
+      ]
+    },
+    "views": {
+      "spectre": [
+        {
+          "id": "spectre.findings",
+          "name": "Security findings"
+        }
+      ]
+    },
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "spectre.fixFinding",
+          "when": "viewItem == finding",
+          "group": "inline"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Spectre",
+      "properties": {
+        "spectre.model": {
+          "type": "string",
+          "default": "claude-sonnet-4-20250514",
+          "description": "LLM model to use for code generation and fixes"
+        },
+        "spectre.sandboxMemoryMb": {
+          "type": "number",
+          "default": 512,
+          "description": "Sandbox memory limit in MB"
+        },
+        "spectre.autoStartOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically start a Spectre session when a workspace is opened"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "vscode:prepublish": "npm run build",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/vscode": "^1.88.0",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
+  }
+}

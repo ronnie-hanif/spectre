@@ -1,0 +1,12 @@
+# Dependencies
+node_modules/
+
+# Build output
+**/dist/
+*.tsbuildinfo
+
+# Platform junk
+.DS_Store
+
+# Spectre runtime cache
+.spectre-cache/
