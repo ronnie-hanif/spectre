@@ -13,15 +13,16 @@ and chat. Every `write` / `edit` is scanned for SQL injection, secrets, missing
 auth, IDOR, XSS, and more — critical findings **block the tool** and the agent
 must fix its own code.
 
-**Scanner proof (unchanged):** 18/18 vulnerable fixtures caught, **0 false
-positives** across an 11-file clean corpus:
+**Scanner proof:** 18/18 vulnerable fixtures caught, **0 false positives**
+across an 11-file clean corpus:
 
 ```sh
 sh packages/scanner/eval/run-eval.sh
 ```
 
-> **Status (pre-release):** agent chat loop + multi-provider auth + write gate
-> are landing now. Plugin path (`guard`, MCP, OpenCode) remains supported.
+> **Status (pre-release):** agent chat, harness, write gate, verify-first
+> controls, and CCR are on `main` / this branch. Plugin path (`guard`, MCP,
+> OpenCode) remains supported. npm publish pending.
 
 ---
 
@@ -29,9 +30,14 @@ sh packages/scanner/eval/run-eval.sh
 
 | Layer | What happens |
 |---|---|
-| **Coding agent** | Bare `spectre` opens an interactive chat with tools (read/write/edit/bash/grep/glob). |
+| **Coding agent** | Bare `spectre` opens interactive chat with tools (`read`/`write`/`edit`/`bash`/`grep`/`glob`/`scan`/`retrieve`). |
 | **Harness** | Research → Plan → Annotate → Implement (`/research` `/plan` `/approve` `/implement` `/finish`). Product writes blocked until the plan is approved. |
 | **Write gate** | Every write/edit is Semgrep + secret scanned; critical findings block the change. |
+| **Validate pre** | Fail-closed before writes: path jail → phase → main/master → workflow scope. |
+| **Verify gate** | `/finish` runs deterministic `scan` + typecheck; Done requires **VERIFY PASS**. |
+| **Bash policy** | Safe allow-list; still asks on push / publish / destructive / network / `bash -c` (even Autopilot). |
+| **CCR** | Large tool outputs are compressed into model context; originals cached under `.spectre/runs/`; `retrieve` fetches by `cache_id`. |
+| **Ledger** | Each session writes `.spectre/runs/<runId>/` (`workflow_id`, `policy_version`, `decisions.jsonl`). |
 | **Multi-model** | Anthropic, OpenAI, and OpenAI-compatible (Vercel AI Gateway, Ollama, proxies). `/connect` + `/models`. |
 | **Permissions** | Startup preset: Cautious / Balanced / Autopilot (`allow` / `ask` / `deny`). |
 | **Cost** | Session token + estimated USD via `/cost`. |
@@ -70,9 +76,15 @@ In-session slash commands:
 /research [topic]   → deep-read, write docs/specs/.../research.md
 /plan               → write plan.md (annotate in your editor, re-run /plan)
 /approve            → lock the plan (still no code)
-/implement          → execute; mark todos done
-/finish             → validate + security checklist
-/connect /models /cost /permissions /help /exit
+/implement | /go    → execute; mark todos done
+/finish             → verify gate (scan + typecheck); Done requires PASS
+/harness            → show phase / workflow / policy
+/chat               → freeform mode (skip harness phase gates)
+/workflow [id]      → show or set workflow_id
+/scope <glob…>      → limit implement writes (/scope clear)
+/allow-main         → permit product writes on main/master
+/runs               → list recent .spectre/runs/
+/connect /models /cost /permissions /status /help /exit
 ```
 
 Power tools (unchanged):
@@ -118,7 +130,7 @@ OpenCode-style local credentials (encrypted under `~/.config/spectre/auth.json`)
 
 ```
 packages/
-  agent/         # chat loop, harness skills, tools, permissions, write gate
+  agent/         # chat loop, harness, CCR, ledger, tools, permissions, write gate
     skills/      # spectre-research | plan | implement | finish | orchestrator
   providers/     # Anthropic + OpenAI + OpenAI-compatible + auth store
   scanner/       # Semgrep rules + secret detector + eval harness
@@ -136,6 +148,9 @@ future/          # deferred (sandbox, arena, …)
 
 - [x] Agent chat + tools + permission presets + write gate
 - [x] Harness: Research → Plan → Annotate → Implement (phase-gated writes)
+- [x] Verify gate, bash policy, path jail
+- [x] validate_pre + decision ledger (`workflow_id` / `policy_version`)
+- [x] Native CCR tool-output compression + `retrieve`
 - [ ] Dogfood on real projects; drive FP rate to ~0
 - [ ] PR bot posts verified inline comments
 - [ ] Publish to npm
