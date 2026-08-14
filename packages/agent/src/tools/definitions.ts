@@ -74,4 +74,21 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       required: ["pattern"],
     },
   },
+  {
+    name: "scan",
+    description:
+      "Run Spectre's security scanner (Semgrep rules + secret detection) on a file or the whole project. " +
+      "Returns findings with severity, location, and fix guidance. Use this to answer 'scan this repo', " +
+      "to check a file before/after editing, and to verify the project is clean. Never re-implement " +
+      "security scanning with grep/bash — this tool is the verified engine.",
+    parameters: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "File or directory to scan, relative to project root (default: whole project)",
+        },
+      },
+    },
+  },
 ];

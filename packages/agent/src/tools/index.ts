@@ -2,7 +2,7 @@ import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import type { Finding, ToolName } from "@spectre/shared";
-import { defaultRulesDir, scanFiles } from "@spectre/scanner";
+import { defaultRulesDir, scanFile, scanFiles } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
 
 const MAX_READ = 200_000;
@@ -102,6 +102,8 @@ export function runTool(
       );
     case "glob":
       return toolGlob(String(args.pattern ?? ""), ctx);
+    case "scan":
+      return toolScan(args.path ? String(args.path) : undefined, ctx);
     default:
       return { ok: false, output: `Unknown tool: ${name}` };
   }
@@ -243,6 +245,51 @@ function toolGrep(
   if (rg.status === 1) return { ok: true, output: "(no matches)" };
   const out = (rg.stdout || rg.stderr || "").trim();
   return { ok: rg.status === 0, output: (out || "(no matches)").slice(0, MAX_BASH_OUT) };
+}
+
+function toolScan(scanPath: string | undefined, ctx: ToolContext): ToolResult {
+  const resolved = scanPath
+    ? resolveInProject(ctx.projectDir, scanPath)
+    : path.resolve(ctx.projectDir);
+  if (!fs.existsSync(resolved)) {
+    return { ok: false, output: `Path not found: ${scanPath}` };
+  }
+
+  const result = scanFile(resolved, defaultRulesDir());
+  const loader = new SpectreRulesLoader(ctx.projectDir);
+  loader.load();
+  const { active, suppressed, blocked } = loader.applyToFindings(result.findings);
+
+  const rel = (f: Finding) => path.relative(ctx.projectDir, f.file) || path.basename(f.file);
+  const order = { critical: 0, warning: 1, info: 2 } as const;
+  const sorted = [...active].sort((a, b) => order[a.severity] - order[b.severity]);
+  const counts = {
+    critical: active.filter((f) => f.severity === "critical").length,
+    warning: active.filter((f) => f.severity === "warning").length,
+    info: active.filter((f) => f.severity === "info").length,
+  };
+
+  const target = scanPath ?? ".";
+  if (active.length === 0) {
+    return {
+      ok: true,
+      output: `Spectre scan of ${target}: clean ✓ (0 findings${suppressed.length ? `, ${suppressed.length} suppressed by .spectrerules` : ""})`,
+    };
+  }
+
+  const lines = [
+    `Spectre scan of ${target}: ${counts.critical} critical · ${counts.warning} warning · ${counts.info} info` +
+      (suppressed.length ? ` · ${suppressed.length} suppressed` : ""),
+    blocked ? "Status: at/above the project's block threshold — these must be fixed." : "Status: below block threshold.",
+    "",
+    ...sorted.map(
+      (f) =>
+        `- [${f.severity}] ${f.rule} @ ${rel(f)}:${f.line} — ${f.title}` +
+        (f.fix ? `\n  Fix: ${f.fix}` : "")
+    ),
+  ];
+  const output = lines.join("\n");
+  return { ok: true, output: output.slice(0, MAX_BASH_OUT), blocked, findings: active };
 }
 
 function toolGlob(pattern: string, ctx: ToolContext): ToolResult {

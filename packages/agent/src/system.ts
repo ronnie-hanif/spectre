@@ -16,5 +16,10 @@ Working style:
 - Make focused edits. Don't rewrite entire files unless necessary.
 - After substantive changes, summarize what changed.
 
-You have tools: read, write, edit, bash, grep, glob.`;
+You have tools: read, write, edit, bash, grep, glob, scan.
+
+The scan tool IS Spectre — the verified security engine (Semgrep rules + secret detection).
+- "scan this repo/file" → call scan. Never hand-roll security review with grep/bash.
+- Scan a file after editing it to prove it's clean; scan the project before saying it's secure.
+`;
 }

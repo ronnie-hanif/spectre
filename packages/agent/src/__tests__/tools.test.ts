@@ -53,4 +53,24 @@ describe("tools", () => {
     expect(safe).toHaveProperty("blocked");
     expect(Array.isArray(safe.findings)).toBe(true);
   });
+
+  it("scan tool reports findings for a vulnerable file", () => {
+    const dir = tmpProject();
+    fs.writeFileSync(
+      path.join(dir, "vuln.ts"),
+      "export function go(q: string) { return eval(q) }\n"
+    );
+    const result = runTool("scan", { path: "vuln.ts" }, { projectDir: dir });
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain("spectre.eval-user-input");
+    expect(result.output).toMatch(/critical/);
+  });
+
+  it("scan tool reports clean for a safe file", () => {
+    const dir = tmpProject();
+    fs.writeFileSync(path.join(dir, "ok.ts"), "export const ok = true;\n");
+    const result = runTool("scan", { path: "ok.ts" }, { projectDir: dir });
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain("clean");
+  });
 });
