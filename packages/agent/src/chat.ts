@@ -14,7 +14,6 @@ import {
   estimateCostUsd,
   firstConnectedProvider,
   listAuth,
-  modelsForProvider,
   removeAuth,
   resolveAuth,
   saveAuth,
@@ -24,6 +23,12 @@ import { PermissionManager, PRESET_LABELS } from "./permissions";
 import { TOOL_DEFINITIONS } from "./tools/definitions";
 import { runTool } from "./tools";
 import { buildSystemPrompt } from "./system";
+import {
+  createHarnessState,
+  describeHarness,
+  ensureSpecDir,
+  type HarnessState,
+} from "./harness";
 import {
   askPermission,
   createRl,
@@ -54,6 +59,7 @@ interface SessionCost {
 export async function runChat(opts: ChatOptions = {}): Promise<number> {
   const projectDir = path.resolve(opts.projectDir ?? process.cwd());
   const rl = createRl();
+  const harness = createHarnessState();
 
   try {
     printLogo();
@@ -74,7 +80,6 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
     let model = opts.model ?? defaultModelFor(provider);
     const cost: SessionCost = { inputTokens: 0, outputTokens: 0, usd: 0 };
     const messages: ChatMessage[] = [];
-    const system = buildSystemPrompt(projectDir);
 
     printBanner({
       projectDir,
@@ -82,6 +87,7 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
       provider,
       preset: permissions.preset,
       skipLogo: true,
+      harness: describeHarness(harness),
     });
 
     while (true) {
@@ -89,8 +95,11 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
       if (!input) continue;
 
       if (input.startsWith("/")) {
-        const done = await handleSlash(rl, input, {
+        const result = await handleSlash(rl, input, {
           permissions,
+          harness,
+          projectDir,
+          messages,
           getProvider: () => provider!,
           setProvider: (p) => {
             provider = p;
@@ -101,7 +110,25 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           },
           cost,
         });
-        if (done === "exit") return 0;
+        if (result === "exit") return 0;
+        if (result?.prompt) {
+          messages.push({ role: "user", content: result.prompt });
+          try {
+            await agentTurn({
+              rl,
+              messages,
+              system: buildSystemPrompt(projectDir, harness),
+              model,
+              provider: provider!,
+              projectDir,
+              permissions,
+              harness,
+              cost,
+            });
+          } catch (err: any) {
+            console.log(chalk.red(`\n  Error: ${err.message}\n`));
+          }
+        }
         continue;
       }
 
@@ -111,11 +138,12 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
         await agentTurn({
           rl,
           messages,
-          system,
+          system: buildSystemPrompt(projectDir, harness),
           model,
           provider: provider!,
           projectDir,
           permissions,
+          harness,
           cost,
         });
       } catch (err: any) {
@@ -135,6 +163,7 @@ async function agentTurn(ctx: {
   provider: ProviderId;
   projectDir: string;
   permissions: PermissionManager;
+  harness: HarnessState;
   cost: SessionCost;
 }): Promise<void> {
   process.stdout.write(chalk.bold.hex("#E8E6E1")("spectre") + chalk.dim(" › "));
@@ -191,6 +220,7 @@ async function executeToolCall(
     messages: ChatMessage[];
     projectDir: string;
     permissions: PermissionManager;
+    harness: HarnessState;
   },
   tc: ToolCall
 ): Promise<void> {
@@ -226,10 +256,16 @@ async function executeToolCall(
   }
 
   process.stdout.write(chalk.dim(`  ▸ ${name} ${shortDetail(detail)}\n`));
-  const result = runTool(name, tc.arguments, { projectDir: ctx.projectDir });
+  const result = runTool(name, tc.arguments, {
+    projectDir: ctx.projectDir,
+    harness: ctx.harness,
+  });
 
   if (result.blocked) {
-    console.log(chalk.red(`  ✗ write blocked — ${result.findings?.length ?? 0} security finding(s)`));
+    const reason = result.findings?.length
+      ? `${result.findings.length} security finding(s)`
+      : "harness phase gate";
+    console.log(chalk.red(`  ✗ write blocked — ${reason}`));
   } else if (!result.ok && name === "bash") {
     console.log(chalk.yellow(`  ⚠ ${name} exited non-zero`));
   }
@@ -244,7 +280,9 @@ async function executeToolCall(
 
 function toolDetail(name: ToolName, args: Record<string, unknown>): string {
   if (name === "bash") return String(args.command ?? "");
-  if (name === "read" || name === "write" || name === "edit") return String(args.path ?? "");
+  if (name === "read" || name === "write" || name === "edit" || name === "scan") {
+    return String(args.path ?? (name === "scan" ? "." : ""));
+  }
   if (name === "grep") return String(args.pattern ?? "");
   if (name === "glob") return String(args.pattern ?? "");
   return JSON.stringify(args);
@@ -260,13 +298,16 @@ async function handleSlash(
   input: string,
   ctx: {
     permissions: PermissionManager;
+    harness: HarnessState;
+    projectDir: string;
+    messages: ChatMessage[];
     getProvider: () => ProviderId;
     setProvider: (p: ProviderId) => void;
     getModel: () => string;
     setModel: (m: string) => void;
     cost: SessionCost;
   }
-): Promise<"exit" | void> {
+): Promise<"exit" | { prompt?: string } | void> {
   const [cmd, ...rest] = input.slice(1).trim().split(/\s+/);
   const arg = rest.join(" ").trim();
 
@@ -287,6 +328,106 @@ async function handleSlash(
         )
       );
       return;
+    }
+    case "harness":
+    case "phase": {
+      console.log();
+      console.log(`  ${describeHarness(ctx.harness)}`);
+      console.log(
+        chalk.dim(
+          "  flow: /research → /plan → (annotate) → /approve → /implement → /finish"
+        )
+      );
+      console.log(chalk.dim("  /chat returns to freeform mode (product writes allowed)\n"));
+      return;
+    }
+    case "chat": {
+      ctx.harness.phase = "chat";
+      ctx.harness.activeSkill = "spectre-orchestrator";
+      ctx.harness.planApproved = false;
+      console.log(chalk.green("\n  phase → chat (freeform; still security-gated)\n"));
+      return;
+    }
+    case "research": {
+      const title = arg || "research";
+      ctx.harness.specDir = ensureSpecDir(ctx.projectDir, title);
+      ctx.harness.phase = "research";
+      ctx.harness.planApproved = false;
+      ctx.harness.activeSkill = "spectre-research";
+      console.log(
+        chalk.green(
+          `\n  phase → research  ·  ${ctx.harness.specDir}\n`
+        )
+      );
+      return {
+        prompt:
+          `Start spectre-research for: ${title}\n` +
+          `Write findings to ${ctx.harness.specDir}/research.md. ` +
+          `Include a Security surface section. Do not implement. Stop when the file is written.`,
+      };
+    }
+    case "plan": {
+      if (!ctx.harness.specDir) {
+        ctx.harness.specDir = ensureSpecDir(ctx.projectDir, arg || "plan");
+      }
+      ctx.harness.phase = "plan";
+      ctx.harness.planApproved = false;
+      ctx.harness.activeSkill = "spectre-plan";
+      console.log(
+        chalk.green(`\n  phase → plan  ·  ${ctx.harness.specDir}\n`)
+      );
+      return {
+        prompt: arg
+          ? `I annotated or want a plan update: ${arg}\n` +
+            `Using spectre-plan, update ${ctx.harness.specDir}/plan.md. ` +
+            `Address all notes. Do not implement. End with "Plan ready for review."`
+          : `Using spectre-plan, write ${ctx.harness.specDir}/plan.md based on research ` +
+            `(read research.md if present). Include Security considerations and a todo checklist. ` +
+            `Do not implement. End with "Plan ready for review."`,
+      };
+    }
+    case "approve": {
+      ctx.harness.phase = "approved";
+      ctx.harness.planApproved = true;
+      ctx.harness.activeSkill = "spectre-orchestrator";
+      console.log(
+        chalk.green(
+          "\n  plan approved. Say /implement when you want execution to start.\n"
+        )
+      );
+      return;
+    }
+    case "implement":
+    case "go": {
+      if (!ctx.harness.planApproved && ctx.harness.phase !== "implement") {
+        console.log(
+          chalk.yellow(
+            "\n  Plan not approved yet. Review the plan, then /approve — or /chat to freeform.\n"
+          )
+        );
+        return;
+      }
+      ctx.harness.phase = "implement";
+      ctx.harness.activeSkill = "spectre-implement";
+      console.log(chalk.green("\n  phase → implement\n"));
+      return {
+        prompt:
+          (arg ||
+            "Implement it all. When you're done with a task, mark it completed in plan.md. " +
+              "Do not stop until all tasks are completed. Continuously typecheck. " +
+              "Do not add unnecessary comments. Stay within the approved plan.") +
+          `\nActive spec dir: ${ctx.harness.specDir ?? "(inline plan in conversation)"}`,
+      };
+    }
+    case "finish": {
+      ctx.harness.phase = "finish";
+      ctx.harness.activeSkill = "spectre-finish";
+      console.log(chalk.green("\n  phase → finish\n"));
+      return {
+        prompt:
+          "Using spectre-finish: validate the work (diff vs plan, tests, security checklist). " +
+          "Write a short Done report. Do not push or open a PR unless I ask.",
+      };
     }
     case "permissions":
     case "permission": {
@@ -355,6 +496,7 @@ async function handleSlash(
       console.log(`  provider  ${ctx.getProvider()}`);
       console.log(`  model     ${ctx.getModel()}`);
       console.log(`  preset    ${ctx.permissions.preset}`);
+      console.log(`  harness   ${describeHarness(ctx.harness)}`);
       const auth = listAuth();
       console.log(`  auth      ${auth.map((a) => a.provider).join(", ") || "(none stored)"}`);
       console.log();

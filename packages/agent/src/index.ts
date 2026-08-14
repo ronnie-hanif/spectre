@@ -5,3 +5,13 @@ export { gateWrite, runTool } from "./tools";
 export { TOOL_DEFINITIONS } from "./tools/definitions";
 export { buildSystemPrompt } from "./system";
 export { SPECTRE_LOGO, printLogo, printBanner } from "./ui";
+export {
+  createHarnessState,
+  loadSkills,
+  getSkill,
+  ensureSpecDir,
+  isPlanningArtifact,
+  phaseAllowsProductWrite,
+  describeHarness,
+} from "./harness";
+export type { HarnessState, HarnessPhase, Skill } from "./harness";

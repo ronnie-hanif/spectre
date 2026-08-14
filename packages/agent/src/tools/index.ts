@@ -4,12 +4,15 @@ import * as path from "path";
 import type { Finding, ToolName } from "@spectre/shared";
 import { defaultRulesDir, scanFile, scanFiles } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
+import type { HarnessState } from "../harness/state";
+import { isPlanningArtifact, phaseAllowsProductWrite } from "../harness/state";
 
 const MAX_READ = 200_000;
 const MAX_BASH_OUT = 80_000;
 
 export interface ToolContext {
   projectDir: string;
+  harness?: HarnessState;
 }
 
 export interface ToolResult {
@@ -130,6 +133,9 @@ function toolRead(filePath: string, ctx: ToolContext): ToolResult {
 }
 
 function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolResult {
+  const harnessBlock = harnessWriteBlock(ctx, filePath);
+  if (harnessBlock) return harnessBlock;
+
   const resolved = resolveInProject(ctx.projectDir, filePath);
   const gate = gateWrite(ctx.projectDir, filePath, content);
   if (gate.blocked) {
@@ -158,6 +164,9 @@ function toolEdit(
   newStr: string,
   ctx: ToolContext
 ): ToolResult {
+  const harnessBlock = harnessWriteBlock(ctx, filePath);
+  if (harnessBlock) return harnessBlock;
+
   const resolved = resolveInProject(ctx.projectDir, filePath);
   if (!fs.existsSync(resolved)) {
     return { ok: false, output: `File not found: ${filePath}` };
@@ -189,6 +198,20 @@ function toolEdit(
   }
   fs.writeFileSync(resolved, next, "utf8");
   return { ok: true, output: `Edited ${filePath}.` };
+}
+
+function harnessWriteBlock(ctx: ToolContext, filePath: string): ToolResult | null {
+  if (!ctx.harness) return null;
+  if (phaseAllowsProductWrite(ctx.harness)) return null;
+  if (isPlanningArtifact(ctx.projectDir, filePath)) return null;
+  return {
+    ok: false,
+    blocked: true,
+    output:
+      `HARNESS BLOCKED write to '${filePath}'.\n` +
+      `Current phase is '${ctx.harness.phase}' — product code changes are not allowed until the plan is approved and you are in implement.\n` +
+      `You may write under docs/specs/ or .spectre/. Use /plan, wait for /approve, then /implement.`,
+  };
 }
 
 function toolBash(command: string, ctx: ToolContext): ToolResult {

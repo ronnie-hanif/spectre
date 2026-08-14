@@ -31,7 +31,8 @@ cost. If I already use Claude Code or OpenCode, I can still plug Spectre in."
 - Not a full Docker/microVM sandbox (host execution + permission prompts for v1).
 - Not a six-provider OAuth kitchen sink on day one (Anthropic + OpenAI +
   OpenAI-compatible only).
-- Not plan→diff-approve as the default UX (chat first).
+- Not a full Atelier skill catalog (oracle/grill-me, multi-agent review) — RPI
+  core + security gates first.
 - Not dropping the plugin path — MCP / OpenCode / `guard` remain secondary.
 
 ---
@@ -70,7 +71,25 @@ primitives only as needed), vscode-extension, Gemini/Copilot OAuth catalog.
   - **Autopilot** — tools mostly `allow`; dangerous bash patterns (`rm -rf`, `git push --force`, `dd`, disk wipes) still `ask`
 - If no provider credential: enter `/connect` flow before first completion.
 - Streaming assistant text; tool calls shown; permission prompts when effect is `ask`.
-- Slash commands: `/connect`, `/models`, `/cost`, `/permissions`, `/help`, `/exit`.
+- Slash commands: `/research`, `/plan`, `/approve`, `/implement`, `/finish`, `/harness`,
+  `/chat`, `/connect`, `/models`, `/cost`, `/permissions`, `/help`, `/exit`.
+
+### 6.1b Harness (Research → Plan → Annotate → Implement)
+Inspired by harness engineering (Atelier, Boris Tane, Hashimoto): never write product
+code until a plan is reviewed and approved.
+
+| Phase | Command | Allowed writes | Skill |
+|---|---|---|---|
+| research | `/research [topic]` | `docs/specs/**` only | spectre-research |
+| plan | `/plan` | `docs/specs/**` only | spectre-plan |
+| approved | `/approve` | none yet | — |
+| implement | `/implement` / `/go` | product + specs | spectre-implement |
+| finish | `/finish` | product + specs | spectre-finish |
+| chat | `/chat` | freeform (still scanned) | orchestrator |
+
+Artifacts: `docs/specs/YYYY-MM-DD-<slug>/{research,plan}.md`.
+Human annotates `plan.md` in their editor; `/plan` revises until `/approve`.
+Skills live in `packages/agent/skills/*/SKILL.md`.
 
 ### 6.2 Tools
 | Tool | Behavior |

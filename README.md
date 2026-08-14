@@ -30,6 +30,7 @@ sh packages/scanner/eval/run-eval.sh
 | Layer | What happens |
 |---|---|
 | **Coding agent** | Bare `spectre` opens an interactive chat with tools (read/write/edit/bash/grep/glob). |
+| **Harness** | Research → Plan → Annotate → Implement (`/research` `/plan` `/approve` `/implement` `/finish`). Product writes blocked until the plan is approved. |
 | **Write gate** | Every write/edit is Semgrep + secret scanned; critical findings block the change. |
 | **Multi-model** | Anthropic, OpenAI, and OpenAI-compatible (Vercel AI Gateway, Ollama, proxies). `/connect` + `/models`. |
 | **Permissions** | Startup preset: Cautious / Balanced / Autopilot (`allow` / `ask` / `deny`). |
@@ -63,7 +64,16 @@ spectre                 # interactive agent (permission preset → chat)
 spectre --preset balanced --model gpt-4o
 ```
 
-In-session slash commands: `/connect` · `/models` · `/cost` · `/permissions` · `/help` · `/exit`
+In-session slash commands:
+
+```
+/research [topic]   → deep-read, write docs/specs/.../research.md
+/plan               → write plan.md (annotate in your editor, re-run /plan)
+/approve            → lock the plan (still no code)
+/implement          → execute; mark todos done
+/finish             → validate + security checklist
+/connect /models /cost /permissions /help /exit
+```
 
 Power tools (unchanged):
 
@@ -108,7 +118,8 @@ OpenCode-style local credentials (encrypted under `~/.config/spectre/auth.json`)
 
 ```
 packages/
-  agent/         # chat loop, tools, permissions, write gate wiring
+  agent/         # chat loop, harness skills, tools, permissions, write gate
+    skills/      # spectre-research | plan | implement | finish | orchestrator
   providers/     # Anthropic + OpenAI + OpenAI-compatible + auth store
   scanner/       # Semgrep rules + secret detector + eval harness
   cli/           # spectre (chat) + scan/watch/init/guard/auth
@@ -124,10 +135,12 @@ future/          # deferred (sandbox, arena, …)
 ## Roadmap
 
 - [x] Agent chat + tools + permission presets + write gate
+- [x] Harness: Research → Plan → Annotate → Implement (phase-gated writes)
 - [ ] Dogfood on real projects; drive FP rate to ~0
 - [ ] PR bot posts verified inline comments
 - [ ] Publish to npm
 - [ ] Streaming token UI polish
+- [ ] Optional: oracle/grill-me style skills (Atelier-inspired expansions)
 
 ## License
 

@@ -86,6 +86,7 @@ export function printBanner(opts: {
   preset: PermissionPreset;
   /** When true, skip the ASCII logo (already printed at session start). */
   skipLogo?: boolean;
+  harness?: string;
 }): void {
   if (!opts.skipLogo) printLogo();
   console.log(
@@ -93,22 +94,36 @@ export function printBanner(opts: {
       `  ${opts.projectDir}  ·  ${opts.provider}/${opts.model}  ·  ${opts.preset}`
     )
   );
+  if (opts.harness) console.log(chalk.dim(`  harness  ${opts.harness}`));
   console.log(
-    chalk.dim("  /connect  /models  /cost  /permissions  /help  /exit")
+    chalk.dim(
+      "  /research  /plan  /approve  /implement  /finish  ·  /connect  /models  /cost  /help"
+    )
   );
   console.log();
 }
 
 export function printHelp(): void {
   console.log(`
-  Commands:
-    /connect       Add a provider API key (anthropic | openai | openai-compatible)
-    /models        List and switch models
-    /cost          Show session token usage and estimated cost
-    /permissions   Show or change permission preset
-    /help          Show this help
-    /exit          Quit
+  Harness (Research → Plan → Annotate → Implement):
+    /research [topic]  Deep-read codebase; write docs/specs/.../research.md
+    /plan [notes]      Write/revise plan.md — then annotate in your editor
+    /approve           Mark plan approved (does not implement yet)
+    /implement | /go   Execute approved plan
+    /finish            Validate + security checklist
+    /harness           Show phase / spec dir
+    /chat              Freeform mode (skip harness gates)
 
-  Tip: write/edit tools are always security-scanned. Critical findings block the write.
+  Session:
+    /connect           Add a provider API key
+    /models            List and switch models
+    /cost              Session token usage + estimated cost
+    /permissions       Show or change permission preset
+    /status            Provider, model, harness
+    /help              Show this help
+    /exit              Quit
+
+  Tip: during research/plan, product code writes are harness-blocked.
+  Every write/edit is still security-scanned; critical findings block the write.
 `);
 }
