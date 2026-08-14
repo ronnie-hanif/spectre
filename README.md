@@ -21,7 +21,7 @@ sh packages/scanner/eval/run-eval.sh
 ```
 
 > **Status (pre-release):** agent chat, harness, write gate, verify-first
-> controls, and CCR are on `main` / this branch. Plugin path (`guard`, MCP,
+> controls, CCR, and terminal UI are on this branch. Plugin path (`guard`, MCP,
 > OpenCode) remains supported. npm publish pending.
 
 ---
@@ -40,6 +40,7 @@ sh packages/scanner/eval/run-eval.sh
 | **Ledger** | Each session writes `.spectre/runs/<runId>/` (`workflow_id`, `policy_version`, `decisions.jsonl`). |
 | **Multi-model** | Anthropic, OpenAI, and OpenAI-compatible (Vercel AI Gateway, Ollama, proxies). `/connect` + `/models`. |
 | **Permissions** | Startup preset: Cautious / Balanced / Autopilot (`allow` / `ask` / `deny`). |
+| **Terminal UI** | Teal brand palette, status dots, box-drawn prompts, structured banner/help — readable on light and dark terminals. |
 | **Cost** | Session token + estimated USD via `/cost`. |
 | **Plugin path** | Still: `spectre guard opencode\|claude`, MCP server, OpenCode plugin. |
 | **PR bot** | GitHub Action security review (in progress). |
@@ -87,6 +88,36 @@ In-session slash commands:
 /connect /models /cost /permissions /status /help /exit
 ```
 
+### Terminal design
+
+Spectre’s chat UI follows CLI status-dot / prompt hierarchy patterns
+(`packages/agent/src/ui/`):
+
+```
+  SPECTRE   (ASCII wordmark in teal)
+  ● security-first coding agent
+  ──────────────────────────────────────
+  project    /path/to/repo
+  model      anthropic/claude-…
+  preset     ● balanced
+  harness    workflow=… · phase=chat
+  run        run-…
+
+  you › …
+  spectre › …
+    ▸ read src/app.ts
+    ⎿ ccr −62% (read, id=…)
+```
+
+| Element | Pattern |
+|---|---|
+| **Brand** | Teal `#0F766E` / `#0D9488` — mid-luminance so the logo works on light and dark terminals |
+| **Status dots** | `●` ok / warn / error / active · `·` idle |
+| **Prompts** | `you ›` (cyan-teal) · `spectre ›` (brand bold) |
+| **Tools** | `▸ tool detail` · CCR notes as `⎿ …` |
+| **Permissions** | Box-drawn ask panel (`┌ │ └`) with risk labels |
+| **Help / status** | Section headers + aligned key/value rows |
+
 Power tools (unchanged):
 
 ```sh
@@ -131,6 +162,7 @@ OpenCode-style local credentials (encrypted under `~/.config/spectre/auth.json`)
 ```
 packages/
   agent/         # chat loop, harness, CCR, ledger, tools, permissions, write gate
+    ui/          # terminal theme + logo/banner/prompts/help
     skills/      # spectre-research | plan | implement | finish | orchestrator
   providers/     # Anthropic + OpenAI + OpenAI-compatible + auth store
   scanner/       # Semgrep rules + secret detector + eval harness
@@ -151,6 +183,7 @@ future/          # deferred (sandbox, arena, …)
 - [x] Verify gate, bash policy, path jail
 - [x] validate_pre + decision ledger (`workflow_id` / `policy_version`)
 - [x] Native CCR tool-output compression + `retrieve`
+- [x] Terminal UI design system (theme, status dots, prompts)
 - [ ] Dogfood on real projects; drive FP rate to ~0
 - [ ] PR bot posts verified inline comments
 - [ ] Publish to npm
