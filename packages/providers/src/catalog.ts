@@ -12,18 +12,25 @@ export interface ModelInfo {
 
 export const MODEL_CATALOG: ModelInfo[] = [
   {
-    id: "claude-sonnet-4-20250514",
+    id: "claude-sonnet-5",
     provider: "anthropic",
-    displayName: "Claude Sonnet 4",
+    displayName: "Claude Sonnet 5",
     inputPerMillion: 3,
     outputPerMillion: 15,
   },
   {
-    id: "claude-opus-4-20250514",
+    id: "claude-opus-5",
     provider: "anthropic",
-    displayName: "Claude Opus 4",
+    displayName: "Claude Opus 5",
     inputPerMillion: 15,
     outputPerMillion: 75,
+  },
+  {
+    id: "claude-sonnet-4-6",
+    provider: "anthropic",
+    displayName: "Claude Sonnet 4.6",
+    inputPerMillion: 3,
+    outputPerMillion: 15,
   },
   {
     id: "claude-haiku-4-5-20251001",
@@ -78,7 +85,7 @@ export const MODEL_CATALOG: ModelInfo[] = [
 
 export function defaultModelFor(provider: ProviderId): string {
   const first = MODEL_CATALOG.find((m) => m.provider === provider);
-  return first?.id ?? "claude-sonnet-4-20250514";
+  return first?.id ?? "claude-sonnet-5";
 }
 
 export function findModel(modelId: string): ModelInfo | undefined {

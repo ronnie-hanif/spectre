@@ -9,7 +9,7 @@ const tmpDirs: string[] = [];
 
 describe("catalog", () => {
   it("estimates sonnet cost", () => {
-    const usd = estimateCostUsd("claude-sonnet-4-20250514", 1_000_000, 1_000_000);
+    const usd = estimateCostUsd("claude-sonnet-5", 1_000_000, 1_000_000);
     expect(usd).toBeCloseTo(18, 5);
   });
 
