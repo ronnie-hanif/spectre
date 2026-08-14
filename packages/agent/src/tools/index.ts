@@ -5,8 +5,9 @@ import type { Finding, ToolName } from "@spectre/shared";
 import { defaultRulesDir, scanFile, scanFiles } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
 import type { HarnessState } from "../harness/state";
-import { isPlanningArtifact, phaseAllowsProductWrite } from "../harness/state";
 import { jailPath } from "../harness/path-jail";
+import { validatePreWrite } from "../harness/validate-pre";
+import { retrieveCached } from "../harness/ccr";
 
 const MAX_READ = 200_000;
 const MAX_BASH_OUT = 80_000;
@@ -104,9 +105,35 @@ export function runTool(
       return toolGlob(String(args.pattern ?? ""), ctx);
     case "scan":
       return toolScan(args.path ? String(args.path) : undefined, ctx);
+    case "retrieve":
+      return toolRetrieve(String(args.cache_id ?? args.cacheId ?? ""), ctx);
     default:
       return { ok: false, output: `Unknown tool: ${name}` };
   }
+}
+
+function toolRetrieve(cacheId: string, ctx: ToolContext): ToolResult {
+  if (!cacheId.trim()) {
+    return { ok: false, output: "cache_id is required" };
+  }
+  const runDir = ctx.harness?.ledger?.runDir;
+  if (!runDir) {
+    return {
+      ok: false,
+      output: "No active run ledger — CCR retrieve unavailable in this session.",
+    };
+  }
+  const full = retrieveCached(runDir, cacheId.trim());
+  if (full === null) {
+    return {
+      ok: false,
+      output: `CCR cache_id '${cacheId}' not found under ${runDir}/tool-cache/`,
+    };
+  }
+  return {
+    ok: true,
+    output: `CCR retrieve ${cacheId} (${Buffer.byteLength(full, "utf8")} bytes)\n\n${full}`,
+  };
 }
 
 function toolRead(filePath: string, ctx: ToolContext): ToolResult {
@@ -203,16 +230,25 @@ function toolEdit(
 
 function harnessWriteBlock(ctx: ToolContext, filePath: string): ToolResult | null {
   if (!ctx.harness) return null;
-  if (phaseAllowsProductWrite(ctx.harness)) return null;
-  if (isPlanningArtifact(ctx.projectDir, filePath)) return null;
-  return {
-    ok: false,
-    blocked: true,
-    output:
-      `HARNESS BLOCKED write to '${filePath}'.\n` +
-      `Current phase is '${ctx.harness.phase}' — product code changes are not allowed until the plan is approved and you are in implement.\n` +
-      `You may write under docs/specs/ or .spectre/. Use /plan, wait for /approve, then /implement.`,
-  };
+
+  // Unified validate_pre (path jail + phase + main + scope)
+  const pre = validatePreWrite(ctx.projectDir, filePath, ctx.harness);
+  if (!pre.ok) {
+    ctx.harness.ledger?.record({
+      kind: "validate_pre",
+      tool: "write",
+      detail: filePath,
+      decision: "blocked",
+      reason: pre.code,
+      note: pre.reason?.slice(0, 200),
+    });
+    return {
+      ok: false,
+      blocked: true,
+      output: pre.reason ?? "VALIDATE_PRE blocked write",
+    };
+  }
+  return null;
 }
 
 function toolBash(command: string, ctx: ToolContext): ToolResult {

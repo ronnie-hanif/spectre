@@ -72,6 +72,7 @@ primitives only as needed), vscode-extension, Gemini/Copilot OAuth catalog.
 - If no provider credential: enter `/connect` flow before first completion.
 - Streaming assistant text; tool calls shown; permission prompts when effect is `ask`.
 - Slash commands: `/research`, `/plan`, `/approve`, `/implement`, `/finish`, `/harness`,
+  `/workflow`, `/scope`, `/allow-main`, `/runs`,
   `/chat`, `/connect`, `/models`, `/cost`, `/permissions`, `/help`, `/exit`.
 
 ### 6.1c Verify gate, bash policy, path jail (Vegvisir-inspired)
@@ -105,8 +106,19 @@ Skills live in `packages/agent/skills/*/SKILL.md`.
 | `bash` | Run shell command in project cwd (permission-gated) |
 | `grep` | Ripgrep-style content search |
 | `glob` | Find files by pattern |
+| `scan` | Run Spectre scanner on a path (always allowed) |
+| `retrieve` | Fetch full CCR-cached tool output by `cache_id` |
 
 Permission effects: `allow` | `ask` | `deny`. On `ask`: once / always (session) / reject.
+
+Large tool outputs may be **CCR-compressed** into the model context (originals under
+`.spectre/runs/<runId>/tool-cache/`). Security / `VALIDATE_PRE` / path-jail messages are never compressed.
+
+### 6.2.1 Validate pre + ledger
+Before product writes: path jail → phase gate → protected branch (main/master) → workflow scope globs.
+Every session writes a decision ledger to `.spectre/runs/<runId>/` (`manifest.json`, `decisions.jsonl`) with `workflow_id` + `policy_version`.
+
+Slash extras: `/workflow`, `/scope`, `/allow-main`, `/runs`.
 
 ### 6.3 Providers & auth
 - Day-one providers: **anthropic**, **openai**, **openai-compatible** (base URL + key; covers Vercel AI Gateway, Ollama with OpenAI shim, proxies).

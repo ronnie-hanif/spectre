@@ -10,3 +10,4 @@ node_modules/
 
 # Spectre runtime cache
 .spectre-cache/
+.spectre/

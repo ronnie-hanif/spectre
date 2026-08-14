@@ -42,6 +42,9 @@ sh packages/scanner/eval/run-eval.sh
 | Permissions | Startup picker: Cautious / Balanced / Autopilot (`allow`/`ask`/`deny`) |
 | Security | Scanner gates every write/edit; critical blocks + model must fix |
 | Phase gate | During research/plan, only `docs/specs/**` writes allowed |
+| Validate pre | Fail-closed path jail + phase + main/master + workflow scope |
+| Ledger | `.spectre/runs/<runId>/` decisions.jsonl + manifest (`workflow_id`, `policy_version`) |
+| CCR | Compress large tool outputs into context; `retrieve` fetches originals |
 | Plugins | Keep MCP + OpenCode plugin + `guard` |
 
 ## DEFERRED

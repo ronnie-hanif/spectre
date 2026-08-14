@@ -91,4 +91,20 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       },
     },
   },
+  {
+    name: "retrieve",
+    description:
+      "Retrieve a full tool output that was CCR-compressed. Pass the cache_id from a compressed tool result footer. " +
+      "Use when you need the omitted lines/hits that were summarized.",
+    parameters: {
+      type: "object",
+      properties: {
+        cache_id: {
+          type: "string",
+          description: "CCR cache id from a previous compressed tool result",
+        },
+      },
+      required: ["cache_id"],
+    },
+  },
 ];

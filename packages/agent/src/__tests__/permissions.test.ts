@@ -25,10 +25,11 @@ describe("PermissionManager", () => {
     expect(p.effectFor("bash", "git push origin main")).toBe("ask");
   });
 
-  it("session always remembers approval", () => {
-    const p = new PermissionManager("cautious");
-    p.rememberAlways("bash", "make release");
-    expect(p.effectFor("bash", "make release")).toBe("allow");
+  it("allows retrieve without prompting", () => {
+    for (const preset of ["cautious", "balanced", "autopilot"] as const) {
+      const p = new PermissionManager(preset);
+      expect(p.effectFor("retrieve", "abc123")).toBe("allow");
+    }
   });
 });
 

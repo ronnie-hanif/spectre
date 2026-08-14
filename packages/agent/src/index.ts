@@ -17,5 +17,17 @@ export {
   classifyBash,
   runVerify,
   formatVerifyForPrompt,
+  compressToolOutput,
+  retrieveCached,
+  POLICY_VERSION,
+  RunLedger,
+  validatePreWrite,
 } from "./harness";
-export type { HarnessState, HarnessPhase, Skill, VerifyEvidence, BashRiskLabel } from "./harness";
+export type {
+  HarnessState,
+  HarnessPhase,
+  Skill,
+  VerifyEvidence,
+  BashRiskLabel,
+  CompressResult,
+} from "./harness";

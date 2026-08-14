@@ -113,9 +113,15 @@ export function printHelp(): void {
     /plan [notes]      Write/revise plan.md — then annotate in your editor
     /approve           Mark plan approved (does not implement yet)
     /implement | /go   Execute approved plan
-    /finish            Validate + security checklist
-    /harness           Show phase / spec dir
-    /chat              Freeform mode (skip harness gates)
+    /finish            Verify gate (scan + typecheck) — Done requires PASS
+    /harness           Show phase / workflow / policy
+    /chat              Freeform mode (skip harness phase gates)
+
+  Audit / scope:
+    /workflow [id]     Show or set workflow_id
+    /scope <glob…>     Limit implement writes ( /scope clear )
+    /allow-main        Permit product writes on main/master
+    /runs              List recent .spectre/runs/
 
   Session:
     /connect           Add a provider API key
@@ -126,9 +132,10 @@ export function printHelp(): void {
     /help              Show this help
     /exit              Quit
 
+  Efficiency: large tool outputs are CCR-compressed into context; use retrieve
+  with the cache_id footer to fetch the full original.
+
   Tip: during research/plan, product code writes are harness-blocked.
-  Path jail: read/write/edit cannot escape the workspace.
-  Bash: push/publish/destructive/network/-c always ask (even on autopilot).
-  /finish runs a deterministic verify gate (scan + typecheck) — done requires PASS.
+  Path jail + validate_pre + bash risk labels still apply.
 `);
 }

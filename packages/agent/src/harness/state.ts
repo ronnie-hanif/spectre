@@ -1,6 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import type { VerifyEvidence } from "./verify";
+import { POLICY_VERSION, defaultWorkflowId, newRunId } from "./policy";
+import type { RunLedger } from "./ledger";
 
 export type HarnessPhase =
   | "chat"
@@ -20,6 +22,18 @@ export interface HarnessState {
   activeSkill: string | null;
   /** Last deterministic verify evidence (/finish) */
   lastVerify: VerifyEvidence | null;
+  /** Stable workflow name for audit replay */
+  workflowId: string;
+  /** Policy bundle version for this session */
+  policyVersion: string;
+  /** Unique run id → .spectre/runs/<runId>/ */
+  runId: string;
+  /** When false, product writes blocked on main/master */
+  allowMainWrites: boolean;
+  /** If non-empty during implement/finish, writes must match one of these globs */
+  scopeGlobs: string[];
+  /** Decision ledger / run artifacts (set by chat session) */
+  ledger: RunLedger | null;
 }
 
 export function createHarnessState(): HarnessState {
@@ -29,6 +43,12 @@ export function createHarnessState(): HarnessState {
     planApproved: false,
     activeSkill: "spectre-orchestrator",
     lastVerify: null,
+    workflowId: defaultWorkflowId(),
+    policyVersion: POLICY_VERSION,
+    runId: newRunId(),
+    allowMainWrites: false,
+    scopeGlobs: [],
+    ledger: null,
   };
 }
 
@@ -86,10 +106,16 @@ export function phaseAllowsProductWrite(state: HarnessState): boolean {
 }
 
 export function describeHarness(state: HarnessState): string {
-  const bits = [`phase=${state.phase}`];
+  const bits = [
+    `workflow=${state.workflowId}`,
+    `policy=${state.policyVersion}`,
+    `phase=${state.phase}`,
+  ];
   if (state.specDir) bits.push(`spec=${state.specDir}`);
   if (state.planApproved) bits.push("plan=approved");
   if (state.activeSkill) bits.push(`skill=${state.activeSkill}`);
+  if (state.scopeGlobs.length) bits.push(`scope=${state.scopeGlobs.join("|")}`);
+  if (state.allowMainWrites) bits.push("allow-main");
   if (state.lastVerify) {
     bits.push(state.lastVerify.ok ? "verify=pass" : "verify=fail");
   }

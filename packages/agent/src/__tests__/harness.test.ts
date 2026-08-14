@@ -55,7 +55,7 @@ describe("harness phase gates", () => {
       { projectDir: dir, harness }
     );
     expect(blocked.ok).toBe(false);
-    expect(blocked.output).toMatch(/HARNESS BLOCKED/);
+    expect(blocked.output).toMatch(/VALIDATE_PRE|HARNESS BLOCKED/);
 
     const allowed = runTool(
       "write",

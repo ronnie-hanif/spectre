@@ -24,11 +24,16 @@ import { TOOL_DEFINITIONS } from "./tools/definitions";
 import { runTool } from "./tools";
 import { buildSystemPrompt } from "./system";
 import {
+  compressToolOutput,
   createHarnessState,
   describeHarness,
   ensureSpecDir,
   formatVerifyForPrompt,
+  listRuns,
+  normalizeScopeGlob,
+  RunLedger,
   runVerify,
+  slugify,
   type HarnessState,
 } from "./harness";
 import {
@@ -50,6 +55,8 @@ export interface ChatOptions {
   preset?: PermissionPreset;
   /** Skip interactive preset picker (tests / non-TTY) */
   skipPresetPrompt?: boolean;
+  /** Optional stable workflow id for this session */
+  workflowId?: string;
 }
 
 interface SessionCost {
@@ -62,6 +69,14 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
   const projectDir = path.resolve(opts.projectDir ?? process.cwd());
   const rl = createRl();
   const harness = createHarnessState();
+  if (opts.workflowId) {
+    harness.workflowId = slugify(opts.workflowId);
+  }
+  harness.ledger = new RunLedger(projectDir, {
+    runId: harness.runId,
+    workflowId: harness.workflowId,
+    policyVersion: harness.policyVersion,
+  });
 
   try {
     printLogo();
@@ -91,6 +106,10 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
       skipLogo: true,
       harness: describeHarness(harness),
     });
+    console.log(
+      chalk.dim(`  run ${harness.runId}  ·  ledger .spectre/runs/${harness.runId}/`)
+    );
+    console.log();
 
     while (true) {
       const input = (await question(rl, chalk.bold.cyan("you") + chalk.dim(" › "))).trim();
@@ -112,7 +131,10 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           },
           cost,
         });
-        if (result === "exit") return 0;
+        if (result === "exit") {
+          harness.ledger?.end();
+          return 0;
+        }
         if (result?.prompt) {
           messages.push({ role: "user", content: result.prompt });
           try {
@@ -153,6 +175,7 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
       }
     }
   } finally {
+    harness.ledger?.end();
     rl.close();
   }
 }
@@ -239,6 +262,13 @@ async function executeToolCall(
           (decision.reason ? ` — ${decision.reason}` : "")
       )
     );
+    ctx.harness.ledger?.record({
+      kind: "permission",
+      tool: name,
+      detail,
+      decision: "deny",
+      reason: decision.riskLabel ?? decision.reason,
+    });
     ctx.messages.push({
       role: "tool",
       toolCallId: tc.id,
@@ -249,11 +279,25 @@ async function executeToolCall(
   }
 
   if (effect === "ask") {
+    ctx.harness.ledger?.record({
+      kind: "permission",
+      tool: name,
+      detail,
+      decision: "ask",
+      reason: decision.riskLabel ?? decision.reason,
+    });
     const choice = await askPermission(ctx.rl, name, detail, {
       riskLabel: decision.riskLabel,
       reason: decision.reason,
     });
     if (choice === "reject") {
+      ctx.harness.ledger?.record({
+        kind: "permission",
+        tool: name,
+        detail,
+        decision: "rejected",
+        reason: decision.riskLabel,
+      });
       ctx.messages.push({
         role: "tool",
         toolCallId: tc.id,
@@ -265,6 +309,13 @@ async function executeToolCall(
     if (choice === "always") {
       ctx.permissions.rememberAlways(name, detail);
     }
+    ctx.harness.ledger?.record({
+      kind: "permission",
+      tool: name,
+      detail,
+      decision: "allow",
+      reason: choice === "always" ? "session_always" : "once",
+    });
   }
 
   process.stdout.write(chalk.dim(`  ▸ ${name} ${shortDetail(detail)}\n`));
@@ -273,22 +324,70 @@ async function executeToolCall(
     harness: ctx.harness,
   });
 
+  // CCR: compress model-bound tool output; keep original in run tool-cache
+  let modelContent = result.output;
+  let ccrNote: string | undefined;
+  if (!result.blocked && name !== "retrieve") {
+    const ccr = compressToolOutput(name, result.output, {
+      runDir: ctx.harness.ledger?.runDir,
+      toolCallId: tc.id,
+    });
+    modelContent = ccr.compressed;
+    if (ccr.cached && ccr.savingsRatio > 0.05) {
+      process.stdout.write(
+        chalk.dim(
+          `    ↳ ccr −${Math.round(ccr.savingsRatio * 100)}% (${ccr.kind}` +
+            (ccr.cacheId ? `, id=${ccr.cacheId}` : "") +
+            `)\n`
+        )
+      );
+      ccrNote = `${ccr.kind} ${ccr.originalBytes}→${ccr.compressedBytes} id=${ccr.cacheId}`;
+    }
+  }
+
   if (result.blocked) {
     const reason = result.findings?.length
       ? `${result.findings.length} security finding(s)`
       : result.output.includes("PATH JAIL")
         ? "path jail"
-        : "harness phase gate";
+        : result.output.includes("VALIDATE_PRE")
+          ? "validate_pre"
+          : "harness phase gate";
     console.log(chalk.red(`  ✗ blocked — ${reason}`));
+    ctx.harness.ledger?.record({
+      kind: "tool",
+      tool: name,
+      detail,
+      decision: "blocked",
+      reason,
+      note: result.output.slice(0, 160),
+    });
   } else if (!result.ok && name === "bash") {
     console.log(chalk.yellow(`  ⚠ ${name} exited non-zero`));
+    ctx.harness.ledger?.record({
+      kind: "tool",
+      tool: name,
+      detail,
+      decision: "error",
+      reason: "nonzero_exit",
+      note: ccrNote,
+    });
+  } else {
+    ctx.harness.ledger?.record({
+      kind: "tool",
+      tool: name,
+      detail,
+      decision: "ok",
+      reason: ccrNote ? "ccr_compress" : undefined,
+      note: ccrNote,
+    });
   }
 
   ctx.messages.push({
     role: "tool",
     toolCallId: tc.id,
     name,
-    content: result.output,
+    content: modelContent,
   });
 }
 
@@ -299,6 +398,7 @@ function toolDetail(name: ToolName, args: Record<string, unknown>): string {
   }
   if (name === "grep") return String(args.pattern ?? "");
   if (name === "glob") return String(args.pattern ?? "");
+  if (name === "retrieve") return String(args.cache_id ?? args.cacheId ?? "");
   return JSON.stringify(args);
 }
 
@@ -359,18 +459,83 @@ async function handleSlash(
       ctx.harness.phase = "chat";
       ctx.harness.activeSkill = "spectre-orchestrator";
       ctx.harness.planApproved = false;
+      ctx.harness.ledger?.setPhase("chat");
+      ctx.harness.ledger?.record({ kind: "phase", decision: "ok", reason: "chat" });
       console.log(chalk.green("\n  phase → chat (freeform; still security-gated)\n"));
+      return;
+    }
+    case "workflow": {
+      if (!arg) {
+        console.log(`\n  workflow  ${ctx.harness.workflowId}`);
+        console.log(`  policy    ${ctx.harness.policyVersion}`);
+        console.log(`  run       ${ctx.harness.runId}\n`);
+        return;
+      }
+      const id = slugify(arg);
+      ctx.harness.workflowId = id;
+      ctx.harness.ledger?.setWorkflowId(id);
+      console.log(chalk.green(`\n  workflow → ${id}\n`));
+      return;
+    }
+    case "scope": {
+      if (!arg || arg === "clear") {
+        ctx.harness.scopeGlobs = [];
+        console.log(chalk.dim("\n  scope cleared (all paths allowed by other gates)\n"));
+        return;
+      }
+      const parts = arg.split(/\s+/).map(normalizeScopeGlob);
+      ctx.harness.scopeGlobs = parts;
+      console.log(chalk.green(`\n  scope → ${parts.join(", ")}\n`));
+      ctx.harness.ledger?.record({
+        kind: "session",
+        decision: "ok",
+        reason: "scope_set",
+        note: parts.join(","),
+      });
+      return;
+    }
+    case "allow-main": {
+      ctx.harness.allowMainWrites = true;
+      console.log(
+        chalk.yellow(
+          "\n  allow-main ON — product writes permitted on main/master this session\n"
+        )
+      );
+      ctx.harness.ledger?.record({
+        kind: "session",
+        decision: "ok",
+        reason: "allow_main",
+      });
+      return;
+    }
+    case "runs": {
+      const runs = listRuns(ctx.projectDir, 8);
+      console.log();
+      if (runs.length === 0) {
+        console.log(chalk.dim("  No runs under .spectre/runs/\n"));
+        return;
+      }
+      for (const r of runs) {
+        const mark = r.run_id === ctx.harness.runId ? chalk.green("●") : chalk.dim("·");
+        console.log(
+          `  ${mark} ${r.run_id}  ${r.workflow_id}  ${chalk.dim(r.policy_version)}  ${chalk.dim(r.started_at)}`
+        );
+      }
+      console.log(chalk.dim(`\n  current ledger: .spectre/runs/${ctx.harness.runId}/\n`));
       return;
     }
     case "research": {
       const title = arg || "research";
       ctx.harness.specDir = ensureSpecDir(ctx.projectDir, title);
+      ctx.harness.workflowId = slugify(title);
+      ctx.harness.ledger?.setWorkflowId(ctx.harness.workflowId);
       ctx.harness.phase = "research";
       ctx.harness.planApproved = false;
       ctx.harness.activeSkill = "spectre-research";
+      ctx.harness.ledger?.setPhase("research");
       console.log(
         chalk.green(
-          `\n  phase → research  ·  ${ctx.harness.specDir}\n`
+          `\n  phase → research  ·  workflow=${ctx.harness.workflowId}  ·  ${ctx.harness.specDir}\n`
         )
       );
       return {
@@ -438,11 +603,11 @@ async function handleSlash(
     case "finish": {
       ctx.harness.phase = "finish";
       ctx.harness.activeSkill = "spectre-finish";
+      ctx.harness.ledger?.setPhase("finish");
       console.log(chalk.dim("\n  running verify gate (scan + typecheck)…"));
-      const evidence = runVerify(ctx.projectDir, {
-        target: ctx.harness.specDir ? undefined : undefined,
-      });
+      const evidence = runVerify(ctx.projectDir, {});
       ctx.harness.lastVerify = evidence;
+      ctx.harness.ledger?.recordVerify(evidence);
       if (evidence.ok) {
         console.log(chalk.green("  verify PASS\n"));
       } else {
@@ -527,6 +692,7 @@ async function handleSlash(
       console.log(`  model     ${ctx.getModel()}`);
       console.log(`  preset    ${ctx.permissions.preset}`);
       console.log(`  harness   ${describeHarness(ctx.harness)}`);
+      console.log(`  run       ${ctx.harness.runId}`);
       const auth = listAuth();
       console.log(`  auth      ${auth.map((a) => a.provider).join(", ") || "(none stored)"}`);
       console.log();

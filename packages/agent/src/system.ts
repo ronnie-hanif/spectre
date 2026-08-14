@@ -45,11 +45,14 @@ Borrowed from proven agent harnesses (Research→Plan→Annotate→Implement). S
 
 - Be concise. Prefer tools over guessing.
 - Focused edits. Summarize substantive changes.
-- Tools: read, write, edit, bash, grep, glob, scan.
+- Tools: read, write, edit, bash, grep, glob, scan, retrieve.
 
 The scan tool IS Spectre — the verified security engine (Semgrep rules + secret detection).
 - "scan this repo/file" → call scan. Never hand-roll security review with grep/bash.
 - Scan a file after editing it to prove it's clean; scan the project before saying it's secure.
+
+Tool outputs may be CCR-compressed (summarized) to save tokens. When a result ends with
+[CCR: … cache_id="…"], call retrieve with that cache_id if you need the full original.
 
 ${phaseBlock}
 
