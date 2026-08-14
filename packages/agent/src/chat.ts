@@ -30,6 +30,7 @@ import {
   pickPermissionPreset,
   printBanner,
   printHelp,
+  printLogo,
   question,
 } from "./ui";
 
@@ -55,6 +56,8 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
   const rl = createRl();
 
   try {
+    printLogo();
+
     const preset =
       opts.preset ??
       (opts.skipPresetPrompt || !process.stdin.isTTY
@@ -73,7 +76,13 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
     const messages: ChatMessage[] = [];
     const system = buildSystemPrompt(projectDir);
 
-    printBanner({ projectDir, model, provider, preset: permissions.preset });
+    printBanner({
+      projectDir,
+      model,
+      provider,
+      preset: permissions.preset,
+      skipLogo: true,
+    });
 
     while (true) {
       const input = (await question(rl, chalk.bold.cyan("you") + chalk.dim(" › "))).trim();

@@ -3,6 +3,27 @@ import chalk from "chalk";
 import type { PermissionPreset } from "@spectre/shared";
 import { PRESET_LABELS } from "./permissions";
 
+export const SPECTRE_LOGO = [
+  "  .-')     _ (`-.    ('-.             .-') _   _  .-')     ('-.",
+  " ( OO ).  ( (OO  ) _(  OO)           (  OO) ) ( \\( -O )  _(  OO)",
+  "(_)---\\_)_.`     \\(,------.   .-----./     '._ ,------. (,------.",
+  "/    _ |(__...--'' |  .---'  '  .--./|'--...__)|   /`. ' |  .---'",
+  "\\  :` `. |  /  | | |  |      |  |('-.'--.  .--'|  /  | | |  |",
+  " '..`''.)|  |_.' |(|  '--.  /_) |OO  )  |  |   |  |_.' |(|  '--.",
+  ".-._)   \\|  .___.' |  .--'  ||  |`-'|   |  |   |  .  '.' |  .--'",
+  "\\       /|  |      |  `---.(_'  '--'\\   |  |   |  |\\  \\  |  `---.",
+  " `-----' `--'      `------'   `-----'   `--'   `--' '--' `------'",
+].join("\n");
+
+export function printLogo(): void {
+  console.log();
+  for (const line of SPECTRE_LOGO.split("\n")) {
+    console.log(chalk.hex("#E8E6E1")(line));
+  }
+  console.log(chalk.dim("           security-first coding agent"));
+  console.log();
+}
+
 export function createRl(): readline.Interface {
   return readline.createInterface({
     input: process.stdin,
@@ -63,9 +84,10 @@ export function printBanner(opts: {
   model: string;
   provider: string;
   preset: PermissionPreset;
+  /** When true, skip the ASCII logo (already printed at session start). */
+  skipLogo?: boolean;
 }): void {
-  console.log();
-  console.log(chalk.bold.hex("#E8E6E1")("  spectre") + chalk.dim("  security-first coding agent"));
+  if (!opts.skipLogo) printLogo();
   console.log(
     chalk.dim(
       `  ${opts.projectDir}  ·  ${opts.provider}/${opts.model}  ·  ${opts.preset}`
