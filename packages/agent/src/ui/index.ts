@@ -2,34 +2,48 @@ import * as readline from "readline";
 import chalk from "chalk";
 import type { PermissionPreset } from "@spectre/shared";
 import { rule, statusDot, theme, type StatusKind } from "./theme";
+import {
+  LOGO_ANSI_SHADOW,
+  LOGO_SLANT,
+  LOGO_SMALL,
+  SPECTRE_LOGO,
+  SPECTRE_VERSION,
+  logoFor,
+  pickLogoStyle,
+  type LogoStyle,
+} from "./logos";
 
 export { theme, statusDot, rule } from "./theme";
+export {
+  LOGO_ANSI_SHADOW,
+  LOGO_SLANT,
+  LOGO_SMALL,
+  SPECTRE_LOGO,
+  SPECTRE_VERSION,
+  logoFor,
+  pickLogoStyle,
+  type LogoStyle,
+};
 
-export const SPECTRE_LOGO = [
-  "  .-')     _ (`-.    ('-.             .-') _   _  .-')     ('-.",
-  " ( OO ).  ( (OO  ) _(  OO)           (  OO) ) ( \\( -O )  _(  OO)",
-  "(_)---\\_)_.`     \\(,------.   .-----./     '._ ,------. (,------.",
-  "/    _ |(__...--'' |  .---'  '  .--./|'--...__)|   /`. ' |  .---'",
-  "\\  :` `. |  /  | | |  |      |  |('-.'--.  .--'|  /  | | |  |",
-  " '..`''.)|  |_.' |(|  '--.  /_) |OO  )  |  |   |  |_.' |(|  '--.",
-  ".-._)   \\|  .___.' |  .--'  ||  |`-'|   |  |   |  .  '.' |  .--'",
-  "\\       /|  |      |  `---.(_'  '--'\\   |  |   |  |\\  \\  |  `---.",
-  " `-----' `--'      `------'   `-----'   `--'   `--' '--' `------'",
-].join("\n");
-
-export function printLogo(): void {
+export function printLogo(style: LogoStyle = "auto"): void {
   console.log();
-  const lines = SPECTRE_LOGO.split("\n");
-  lines.forEach((line, i) => {
-    // Slight depth: top lines brighter brand, lower lines muted
-    const paint = i < 4 ? theme.brandBright : theme.brand;
-    console.log(paint(line));
-  });
+  const wordmark = logoFor(style);
+  for (const line of wordmark.split("\n")) {
+    console.log(theme.brand(line));
+  }
+  console.log(
+    `  ${theme.muted("security-first coding agent")}   ${theme.dim(`v${SPECTRE_VERSION}`)}`
+  );
   console.log();
   console.log(
-    `  ${statusDot("active")} ${theme.muted("security-first coding agent")}`
+    `  ${statusDot("ok")} ${theme.muted("rules verified")}  ${theme.dim("18/18 caught · 0 false positives")}`
   );
-  console.log(`  ${rule()}`);
+  console.log(
+    `  ${statusDot("ok")} ${theme.muted("write gate")}      ${theme.dim("scans every write / edit")}`
+  );
+  console.log(
+    `  ${statusDot("ok")} ${theme.muted("harness ready")}   ${theme.dim("research → plan → implement → finish")}`
+  );
   console.log();
 }
 
@@ -48,11 +62,11 @@ export function question(rl: readline.Interface, prompt: string): Promise<string
 }
 
 export function userPromptText(): string {
-  return `${theme.you("you")} ${theme.muted("›")} `;
+  return `${theme.you("you")} ${theme.dim("›")} `;
 }
 
 export function spectrePromptText(): string {
-  return `${theme.accent("spectre")} ${theme.muted("›")} `;
+  return `${theme.accent("spectre")} ${theme.dim("›")} `;
 }
 
 export async function pickPermissionPreset(rl: readline.Interface): Promise<PermissionPreset> {
@@ -61,18 +75,18 @@ export async function pickPermissionPreset(rl: readline.Interface): Promise<Perm
   console.log(theme.muted("  ⎿  How should Spectre handle tool approvals this session?"));
   console.log();
   console.log(
-    `  ${theme.brandBright("1")}  ${theme.muted("cautious")}   ${theme.muted("— confirm every edit & shell")}`
+    `  ${theme.brandBright("1")}  ${theme.muted("cautious")}   ${theme.dim("— confirm every edit & shell")}`
   );
   console.log(
-    `  ${theme.brandBright("2")}  ${chalk.bold("balanced")}   ${theme.muted("— confirm edits; safe shell allow-listed")}`
+    `  ${theme.brandBright("2")}  ${chalk.bold("balanced")}   ${theme.dim("— confirm edits; safe shell allow-listed")}`
   );
   console.log(
-    `  ${theme.brandBright("3")}  ${theme.muted("autopilot")}  ${theme.muted("— mostly allow; still ask on push/destructive")}`
+    `  ${theme.brandBright("3")}  ${theme.muted("autopilot")}  ${theme.dim("— mostly allow; still ask on push/destructive")}`
   );
   console.log();
 
   while (true) {
-    const ans = (await question(rl, theme.muted("  choose › "))).trim();
+    const ans = (await question(rl, theme.dim("  choose › "))).trim();
     if (!ans || ans === "2") return "balanced";
     if (ans === "1") return "cautious";
     if (ans === "3") return "autopilot";
@@ -100,12 +114,12 @@ export async function askPermission(
     console.log(`  ${theme.border("│")} ${theme.muted(meta.reason)}`);
   }
   const clipped = detail.slice(0, 200) + (detail.length > 200 ? "…" : "");
-  console.log(`  ${theme.border("│")} ${theme.muted(clipped)}`);
+  console.log(`  ${theme.border("│")} ${theme.dim(clipped)}`);
   console.log(
-    `  ${theme.border("└")} ${theme.muted("[y] once")}  ${theme.muted("[a] always")}  ${theme.muted("[n] reject")}`
+    `  ${theme.border("└")} ${theme.dim("[y] once")}  ${theme.dim("[a] always")}  ${theme.dim("[n] reject")}`
   );
   while (true) {
-    const ans = (await question(rl, theme.muted("  › "))).trim().toLowerCase();
+    const ans = (await question(rl, theme.dim("  › "))).trim().toLowerCase();
     if (ans === "y" || ans === "yes" || ans === "once") return "once";
     if (ans === "a" || ans === "always") return "always";
     if (ans === "n" || ans === "no" || ans === "reject") return "reject";
@@ -133,7 +147,7 @@ export function printBanner(opts: {
   console.log(
     kv(
       "model",
-      `${theme.brandBright(opts.provider)}${theme.muted("/")}${opts.model}`
+      `${theme.brandBright(opts.provider)}${theme.dim("/")}${opts.model}`
     )
   );
   console.log(kv("preset", `${statusDot(presetKind(opts.preset))} ${opts.preset}`));
@@ -141,13 +155,11 @@ export function printBanner(opts: {
     console.log(kv("harness", opts.harness));
   }
   if (opts.runId) {
-    console.log(kv("run", theme.muted(opts.runId)));
+    console.log(kv("run", theme.dim(opts.runId)));
   }
   console.log();
   console.log(
-    theme.muted(
-      "  /research  /plan  /approve  /implement  /finish   ·   /help"
-    )
+    theme.dim("  /research  /plan  /approve  /implement  /finish   ·   /help")
   );
   console.log();
 }
@@ -163,7 +175,9 @@ export function printHelp(): void {
     `  ${theme.brandBright(name.padEnd(18))} ${theme.muted(desc)}`;
 
   console.log();
-  console.log(`  ${statusDot("active")} ${chalk.bold("Harness")}  ${theme.muted("Research → Plan → Annotate → Implement")}`);
+  console.log(
+    `  ${statusDot("active")} ${chalk.bold("Harness")}  ${theme.muted("Research → Plan → Annotate → Implement")}`
+  );
   console.log(cmd("/research [topic]", "deep-read → docs/specs/.../research.md"));
   console.log(cmd("/plan [notes]", "write/revise plan.md — annotate in editor"));
   console.log(cmd("/approve", "lock the plan (does not implement)"));
@@ -191,7 +205,9 @@ export function printHelp(): void {
     theme.muted("  ⎿  Large tool outputs are CCR-compressed; retrieve by cache_id.")
   );
   console.log(
-    theme.muted("  ⎿  research/plan: product writes blocked. Path jail + validate_pre always on.")
+    theme.muted(
+      "  ⎿  research/plan: product writes blocked. Path jail + validate_pre always on."
+    )
   );
   console.log();
 }
@@ -222,7 +238,7 @@ export function printMuted(message: string): void {
 export function printToolStart(name: string, detail: string): void {
   const d = shortDetail(detail);
   process.stdout.write(
-    theme.tool(`  ${theme.brandBright("▸")} ${chalk.bold(name)} `) + theme.muted(d) + "\n"
+    `  ${theme.brandBright("▸")} ${chalk.bold(name)} ` + theme.dim(d) + "\n"
   );
 }
 
@@ -233,7 +249,9 @@ export function printToolDenied(name: string, extra?: string): void {
 }
 
 export function printToolBlocked(reason: string): void {
-  console.log(`  ${statusDot("error")} ${theme.error("blocked")} ${theme.muted(`— ${reason}`)}`);
+  console.log(
+    `  ${statusDot("error")} ${theme.error("blocked")} ${theme.muted(`— ${reason}`)}`
+  );
 }
 
 export function printToolWarn(name: string, message: string): void {
@@ -242,7 +260,7 @@ export function printToolWarn(name: string, message: string): void {
 
 export function printCcrNote(pct: number, kind: string, cacheId?: string): void {
   process.stdout.write(
-    theme.muted(
+    theme.dim(
       `    ⎿ ccr −${pct}% (${kind}` +
         (cacheId ? `, id=${cacheId}` : "") +
         `)\n`

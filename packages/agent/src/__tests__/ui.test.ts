@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  LOGO_ANSI_SHADOW,
+  LOGO_SLANT,
+  LOGO_SMALL,
+  logoFor,
+  pickLogoStyle,
   printBanner,
   printHelp,
   printLogo,
@@ -13,7 +18,9 @@ import {
 
 describe("terminal UI", () => {
   it("renders logo, banner, help, and prompts without throwing", () => {
-    expect(() => printLogo()).not.toThrow();
+    expect(() => printLogo("ansi")).not.toThrow();
+    expect(() => printLogo("slant")).not.toThrow();
+    expect(() => printLogo("small")).not.toThrow();
     expect(() =>
       printBanner({
         projectDir: "/tmp/demo",
@@ -36,5 +43,12 @@ describe("terminal UI", () => {
     expect(userPromptText()).toMatch(/you/);
     expect(spectrePromptText()).toMatch(/spectre/);
     expect(theme.brand("x")).toContain("x");
+  });
+
+  it("picks banner style by terminal width", () => {
+    expect(logoFor("ansi")).toBe(LOGO_ANSI_SHADOW);
+    expect(logoFor("slant")).toBe(LOGO_SLANT);
+    expect(logoFor("small")).toBe(LOGO_SMALL);
+    expect(["ansi", "slant", "small"]).toContain(pickLogoStyle("auto"));
   });
 });

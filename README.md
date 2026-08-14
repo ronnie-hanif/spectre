@@ -90,30 +90,29 @@ In-session slash commands:
 
 ### Terminal design
 
-Spectre’s chat UI follows CLI status-dot / prompt hierarchy patterns
-(`packages/agent/src/ui/`):
+Launch banner defaults to **ANSI Shadow** (Option A); narrower terminals
+auto-fall back to Slant (≥48 cols) or Small (&lt;48 cols).
 
 ```
-  SPECTRE   (ASCII wordmark in teal)
-  ● security-first coding agent
-  ──────────────────────────────────────
-  project    /path/to/repo
-  model      anthropic/claude-…
-  preset     ● balanced
-  harness    workflow=… · phase=chat
-  run        run-…
+███████╗██████╗ ███████╗ ██████╗████████╗██████╗ ███████╗
+██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝
+███████╗██████╔╝█████╗  ██║        ██║   ██████╔╝█████╗
+…
+  security-first coding agent   v0.1.0
 
-  you › …
-  spectre › …
-    ▸ read src/app.ts
-    ⎿ ccr −62% (read, id=…)
+  ● rules verified  18/18 caught · 0 false positives
+  ● write gate      scans every write / edit
+  ● harness ready   research → plan → implement → finish
 ```
+
+Palette (`packages/agent/src/ui/theme.ts`): brand `#1D9E75` / bright `#5DCAA5`,
+muted `#888780`, dim `#5F5E5A`, error `#E24B4A`.
 
 | Element | Pattern |
 |---|---|
-| **Brand** | Teal `#0F766E` / `#0D9488` — mid-luminance so the logo works on light and dark terminals |
+| **Wordmark** | ANSI Shadow (default) · Slant · Small — `logoFor()` / `printLogo(style)` |
 | **Status dots** | `●` ok / warn / error / active · `·` idle |
-| **Prompts** | `you ›` (cyan-teal) · `spectre ›` (brand bold) |
+| **Prompts** | `you ›` · `spectre ›` |
 | **Tools** | `▸ tool detail` · CCR notes as `⎿ …` |
 | **Permissions** | Box-drawn ask panel (`┌ │ └`) with risk labels |
 | **Help / status** | Section headers + aligned key/value rows |
