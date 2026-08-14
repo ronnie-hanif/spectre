@@ -2,7 +2,7 @@
   "name": "spectre",
   "version": "0.1.0",
   "private": true,
-  "description": "Secure vibe coding harness — sandbox, scan, and ship safely",
+  "description": "Open-source coding agent with security built in",
   "license": "MIT",
   "packageManager": "pnpm@9.0.0",
   "workspaces": [

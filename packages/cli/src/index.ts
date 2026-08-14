@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import * as path from "path";
-import type { Severity } from "@spectre/shared";
+import type { PermissionPreset, Severity } from "@spectre/shared";
 import { runScan } from "./scan";
 import { runInit } from "./init";
 import { runWatch } from "./watch";
 import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
+import { runChat } from "@spectre/agent";
 
 const VERSION = "0.1.0";
 
@@ -14,10 +15,35 @@ const program = new Command();
 program
   .name("spectre")
   .description(
-    "Spectre — the security layer for AI-written code.\n" +
-    "Scans every change for vulnerabilities and blocks insecure code before it ships."
+    "Spectre — open-source coding agent with security built in.\n" +
+      "Run `spectre` to chat. Insecure writes are blocked before they land."
   )
-  .version(VERSION);
+  .version(VERSION)
+  .argument("[path]", "Project directory to open (default: cwd)")
+  .option(
+    "--preset <name>",
+    "Permission preset: cautious | balanced | autopilot"
+  )
+  .option("--model <id>", "Model id to use for this session")
+  .action(async (target: string | undefined, opts: { preset?: string; model?: string }) => {
+    try {
+      const preset = opts.preset as PermissionPreset | undefined;
+      if (preset && !["cautious", "balanced", "autopilot"].includes(preset)) {
+        console.error(`  Unknown preset '${preset}'. Use cautious | balanced | autopilot`);
+        process.exit(2);
+      }
+      const code = await runChat({
+        projectDir: target ? path.resolve(target) : process.cwd(),
+        preset,
+        model: opts.model,
+        skipPresetPrompt: Boolean(preset),
+      });
+      process.exit(code);
+    } catch (err: any) {
+      console.error("  spectre failed: " + err.message);
+      process.exit(2);
+    }
+  });
 
 // ─── spectre scan ─────────────────────────────────────────────────────────────
 
@@ -62,7 +88,7 @@ program
 
 program
   .command("guard <agent> [path]")
-  .description(`Launch an AI agent under Spectre supervision (${VALID_AGENTS.join(" | ")})`)
+  .description(`Launch an external AI agent under Spectre supervision (${VALID_AGENTS.join(" | ")})`)
   .option("--dry-run", "Print the integration plan without writing or spawning", false)
   .allowUnknownOption(false)
   .action(async (agent: string, target = ".", opts: { dryRun: boolean }) => {
@@ -79,5 +105,35 @@ program
     }
   });
 
-program.parse(process.argv);
-if (!process.argv.slice(2).length) program.outputHelp();
+// ─── spectre auth ─────────────────────────────────────────────────────────────
+
+program
+  .command("auth")
+  .description("Manage provider credentials (also available as /connect in chat)")
+  .action(async () => {
+    // Reuse chat connect by opening a short-lived flow via runChat is heavy;
+    // import providers directly for CLI auth list/status.
+    const { listAuth, authPath, firstConnectedProvider } = await import("@spectre/providers");
+    const chalk = (await import("chalk")).default;
+    const connected = listAuth();
+    console.log();
+    console.log(chalk.bold("  spectre auth"));
+    console.log(chalk.dim(`  store: ${authPath()}`));
+    if (connected.length === 0) {
+      console.log(chalk.yellow("  No stored credentials. Run `spectre` and /connect."));
+    } else {
+      for (const c of connected) {
+        console.log(
+          `  ${c.provider}${c.baseUrl ? chalk.dim(` @ ${c.baseUrl}`) : ""}  ${chalk.dim(c.storedAt)}`
+        );
+      }
+    }
+    const first = firstConnectedProvider();
+    if (first) console.log(chalk.dim(`\n  default provider: ${first}`));
+    console.log();
+  });
+
+program.parseAsync(process.argv).catch((err) => {
+  console.error(err);
+  process.exit(2);
+});
