@@ -1,6 +1,5 @@
 import * as path from "path";
 import * as readline from "readline";
-import chalk from "chalk";
 import type {
   ChatMessage,
   PermissionPreset,
@@ -41,9 +40,24 @@ import {
   createRl,
   pickPermissionPreset,
   printBanner,
+  printCcrNote,
+  printError,
   printHelp,
   printLogo,
+  printMuted,
+  printOk,
+  printPhase,
+  printSection,
+  printToolBlocked,
+  printToolDenied,
+  printToolStart,
+  printToolWarn,
+  printWarn,
   question,
+  spectrePromptText,
+  statusDot,
+  theme,
+  userPromptText,
 } from "./ui";
 
 const MAX_TOOL_ROUNDS = 25;
@@ -90,7 +104,7 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
 
     let provider = opts.provider ?? firstConnectedProvider();
     if (!provider) {
-      console.log(chalk.yellow("\n  No provider connected yet."));
+      printWarn("No provider connected yet.");
       provider = await connectFlow(rl);
     }
 
@@ -105,14 +119,11 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
       preset: permissions.preset,
       skipLogo: true,
       harness: describeHarness(harness),
+      runId: harness.runId,
     });
-    console.log(
-      chalk.dim(`  run ${harness.runId}  ·  ledger .spectre/runs/${harness.runId}/`)
-    );
-    console.log();
 
     while (true) {
-      const input = (await question(rl, chalk.bold.cyan("you") + chalk.dim(" › "))).trim();
+      const input = (await question(rl, userPromptText())).trim();
       if (!input) continue;
 
       if (input.startsWith("/")) {
@@ -150,7 +161,9 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
               cost,
             });
           } catch (err: any) {
-            console.log(chalk.red(`\n  Error: ${err.message}\n`));
+            console.log();
+            printError(err.message);
+            console.log();
           }
         }
         continue;
@@ -171,7 +184,9 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           cost,
         });
       } catch (err: any) {
-        console.log(chalk.red(`\n  Error: ${err.message}\n`));
+        console.log();
+        printError(err.message);
+        console.log();
       }
     }
   } finally {
@@ -191,7 +206,7 @@ async function agentTurn(ctx: {
   harness: HarnessState;
   cost: SessionCost;
 }): Promise<void> {
-  process.stdout.write(chalk.bold.hex("#E8E6E1")("spectre") + chalk.dim(" › "));
+  process.stdout.write(spectrePromptText());
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     const result = await complete(
@@ -236,7 +251,7 @@ async function agentTurn(ctx: {
     }
   }
 
-  console.log(chalk.yellow("  (stopped: too many tool rounds)\n"));
+  console.log(theme.warn("  (stopped: too many tool rounds)\n"));
 }
 
 async function executeToolCall(
@@ -255,12 +270,9 @@ async function executeToolCall(
   const effect = decision.effect;
 
   if (effect === "deny") {
-    console.log(
-      chalk.red(
-        `  ✗ ${name} denied` +
-          (decision.riskLabel ? ` [${decision.riskLabel}]` : "") +
-          (decision.reason ? ` — ${decision.reason}` : "")
-      )
+    printToolDenied(
+      name,
+      [decision.riskLabel, decision.reason].filter(Boolean).join(" — ") || undefined
     );
     ctx.harness.ledger?.record({
       kind: "permission",
@@ -318,7 +330,7 @@ async function executeToolCall(
     });
   }
 
-  process.stdout.write(chalk.dim(`  ▸ ${name} ${shortDetail(detail)}\n`));
+  printToolStart(name, detail);
   const result = runTool(name, tc.arguments, {
     projectDir: ctx.projectDir,
     harness: ctx.harness,
@@ -334,12 +346,10 @@ async function executeToolCall(
     });
     modelContent = ccr.compressed;
     if (ccr.cached && ccr.savingsRatio > 0.05) {
-      process.stdout.write(
-        chalk.dim(
-          `    ↳ ccr −${Math.round(ccr.savingsRatio * 100)}% (${ccr.kind}` +
-            (ccr.cacheId ? `, id=${ccr.cacheId}` : "") +
-            `)\n`
-        )
+      printCcrNote(
+        Math.round(ccr.savingsRatio * 100),
+        ccr.kind,
+        ccr.cacheId
       );
       ccrNote = `${ccr.kind} ${ccr.originalBytes}→${ccr.compressedBytes} id=${ccr.cacheId}`;
     }
@@ -353,7 +363,7 @@ async function executeToolCall(
         : result.output.includes("VALIDATE_PRE")
           ? "validate_pre"
           : "harness phase gate";
-    console.log(chalk.red(`  ✗ blocked — ${reason}`));
+    printToolBlocked(reason);
     ctx.harness.ledger?.record({
       kind: "tool",
       tool: name,
@@ -363,7 +373,7 @@ async function executeToolCall(
       note: result.output.slice(0, 160),
     });
   } else if (!result.ok && name === "bash") {
-    console.log(chalk.yellow(`  ⚠ ${name} exited non-zero`));
+    printToolWarn(name, "exited non-zero");
     ctx.harness.ledger?.record({
       kind: "tool",
       tool: name,
@@ -402,11 +412,6 @@ function toolDetail(name: ToolName, args: Record<string, unknown>): string {
   return JSON.stringify(args);
 }
 
-function shortDetail(detail: string): string {
-  const s = detail.replace(/\s+/g, " ").trim();
-  return s.length > 80 ? s.slice(0, 77) + "…" : s;
-}
-
 async function handleSlash(
   rl: readline.Interface,
   input: string,
@@ -436,23 +441,20 @@ async function handleSlash(
       return;
     case "cost": {
       const c = ctx.cost;
-      console.log(
-        chalk.dim(
-          `\n  tokens  in ${c.inputTokens}  out ${c.outputTokens}  ·  est. $${c.usd.toFixed(4)}\n`
-        )
-      );
+      printSection("Session cost", [
+        ["tokens in", String(c.inputTokens)],
+        ["tokens out", String(c.outputTokens)],
+        ["est. USD", `$${c.usd.toFixed(4)}`],
+      ]);
       return;
     }
     case "harness":
     case "phase": {
-      console.log();
-      console.log(`  ${describeHarness(ctx.harness)}`);
-      console.log(
-        chalk.dim(
-          "  flow: /research → /plan → (annotate) → /approve → /implement → /finish"
-        )
-      );
-      console.log(chalk.dim("  /chat returns to freeform mode (product writes allowed)\n"));
+      printSection("Harness", [
+        ["state", describeHarness(ctx.harness)],
+        ["flow", "/research → /plan → annotate → /approve → /implement → /finish"],
+        ["tip", "/chat returns to freeform (product writes allowed)"],
+      ]);
       return;
     }
     case "chat": {
@@ -461,31 +463,34 @@ async function handleSlash(
       ctx.harness.planApproved = false;
       ctx.harness.ledger?.setPhase("chat");
       ctx.harness.ledger?.record({ kind: "phase", decision: "ok", reason: "chat" });
-      console.log(chalk.green("\n  phase → chat (freeform; still security-gated)\n"));
+      printPhase("phase → chat (freeform; still security-gated)");
       return;
     }
     case "workflow": {
       if (!arg) {
-        console.log(`\n  workflow  ${ctx.harness.workflowId}`);
-        console.log(`  policy    ${ctx.harness.policyVersion}`);
-        console.log(`  run       ${ctx.harness.runId}\n`);
+        printSection("Workflow", [
+          ["workflow", ctx.harness.workflowId],
+          ["policy", ctx.harness.policyVersion],
+          ["run", ctx.harness.runId],
+        ]);
         return;
       }
       const id = slugify(arg);
       ctx.harness.workflowId = id;
       ctx.harness.ledger?.setWorkflowId(id);
-      console.log(chalk.green(`\n  workflow → ${id}\n`));
+      printPhase(`workflow → ${id}`);
       return;
     }
     case "scope": {
       if (!arg || arg === "clear") {
         ctx.harness.scopeGlobs = [];
-        console.log(chalk.dim("\n  scope cleared (all paths allowed by other gates)\n"));
+        printMuted("scope cleared (all paths allowed by other gates)");
+        console.log();
         return;
       }
       const parts = arg.split(/\s+/).map(normalizeScopeGlob);
       ctx.harness.scopeGlobs = parts;
-      console.log(chalk.green(`\n  scope → ${parts.join(", ")}\n`));
+      printPhase(`scope → ${parts.join(", ")}`);
       ctx.harness.ledger?.record({
         kind: "session",
         decision: "ok",
@@ -496,10 +501,9 @@ async function handleSlash(
     }
     case "allow-main": {
       ctx.harness.allowMainWrites = true;
-      console.log(
-        chalk.yellow(
-          "\n  allow-main ON — product writes permitted on main/master this session\n"
-        )
+      printPhase(
+        "allow-main ON — product writes permitted on main/master this session",
+        "warn"
       );
       ctx.harness.ledger?.record({
         kind: "session",
@@ -512,16 +516,20 @@ async function handleSlash(
       const runs = listRuns(ctx.projectDir, 8);
       console.log();
       if (runs.length === 0) {
-        console.log(chalk.dim("  No runs under .spectre/runs/\n"));
+        printMuted("No runs under .spectre/runs/");
+        console.log();
         return;
       }
+      console.log(`  ${statusDot("active")} ${theme.muted("recent runs")}`);
       for (const r of runs) {
-        const mark = r.run_id === ctx.harness.runId ? chalk.green("●") : chalk.dim("·");
+        const mark =
+          r.run_id === ctx.harness.runId ? statusDot("ok") : statusDot("idle");
         console.log(
-          `  ${mark} ${r.run_id}  ${r.workflow_id}  ${chalk.dim(r.policy_version)}  ${chalk.dim(r.started_at)}`
+          `  ${mark} ${r.run_id}  ${r.workflow_id}  ${theme.muted(r.policy_version)}  ${theme.muted(r.started_at)}`
         );
       }
-      console.log(chalk.dim(`\n  current ledger: .spectre/runs/${ctx.harness.runId}/\n`));
+      printMuted(`current ledger: .spectre/runs/${ctx.harness.runId}/`);
+      console.log();
       return;
     }
     case "research": {
@@ -533,10 +541,8 @@ async function handleSlash(
       ctx.harness.planApproved = false;
       ctx.harness.activeSkill = "spectre-research";
       ctx.harness.ledger?.setPhase("research");
-      console.log(
-        chalk.green(
-          `\n  phase → research  ·  workflow=${ctx.harness.workflowId}  ·  ${ctx.harness.specDir}\n`
-        )
+      printPhase(
+        `phase → research  ·  workflow=${ctx.harness.workflowId}  ·  ${ctx.harness.specDir}`
       );
       return {
         prompt:
@@ -552,9 +558,7 @@ async function handleSlash(
       ctx.harness.phase = "plan";
       ctx.harness.planApproved = false;
       ctx.harness.activeSkill = "spectre-plan";
-      console.log(
-        chalk.green(`\n  phase → plan  ·  ${ctx.harness.specDir}\n`)
-      );
+      printPhase(`phase → plan  ·  ${ctx.harness.specDir}`);
       return {
         prompt: arg
           ? `I annotated or want a plan update: ${arg}\n` +
@@ -569,26 +573,21 @@ async function handleSlash(
       ctx.harness.phase = "approved";
       ctx.harness.planApproved = true;
       ctx.harness.activeSkill = "spectre-orchestrator";
-      console.log(
-        chalk.green(
-          "\n  plan approved. Say /implement when you want execution to start.\n"
-        )
-      );
+      printPhase("plan approved — say /implement when ready to execute");
       return;
     }
     case "implement":
     case "go": {
       if (!ctx.harness.planApproved && ctx.harness.phase !== "implement") {
-        console.log(
-          chalk.yellow(
-            "\n  Plan not approved yet. Review the plan, then /approve — or /chat to freeform.\n"
-          )
+        printPhase(
+          "Plan not approved yet. Review, then /approve — or /chat to freeform.",
+          "warn"
         );
         return;
       }
       ctx.harness.phase = "implement";
       ctx.harness.activeSkill = "spectre-implement";
-      console.log(chalk.green("\n  phase → implement\n"));
+      printPhase("phase → implement");
       return {
         prompt:
           (arg ||
@@ -604,15 +603,24 @@ async function handleSlash(
       ctx.harness.phase = "finish";
       ctx.harness.activeSkill = "spectre-finish";
       ctx.harness.ledger?.setPhase("finish");
-      console.log(chalk.dim("\n  running verify gate (scan + typecheck)…"));
+      console.log();
+      printMuted("running verify gate (scan + typecheck)…");
       const evidence = runVerify(ctx.projectDir, {});
       ctx.harness.lastVerify = evidence;
       ctx.harness.ledger?.recordVerify(evidence);
       if (evidence.ok) {
-        console.log(chalk.green("  verify PASS\n"));
+        printOk("verify PASS");
+        console.log();
       } else {
-        console.log(chalk.red("  verify FAIL — do not claim done\n"));
-        console.log(chalk.dim(evidence.summary.split("\n").map((l) => "  " + l).join("\n")));
+        printError("verify FAIL — do not claim done");
+        console.log(
+          theme.muted(
+            evidence.summary
+              .split("\n")
+              .map((l) => "  " + l)
+              .join("\n")
+          )
+        );
         console.log();
       }
       return {
@@ -628,14 +636,14 @@ async function handleSlash(
     case "permission": {
       if (arg === "cautious" || arg === "balanced" || arg === "autopilot") {
         ctx.permissions.setPreset(arg);
-        console.log(chalk.green(`\n  preset → ${arg}\n`));
+        printPhase(`preset → ${arg}`);
         return;
       }
-      console.log();
-      console.log(`  current: ${chalk.cyan(ctx.permissions.preset)}`);
-      console.log(`  ${PRESET_LABELS[ctx.permissions.preset]}`);
-      console.log(chalk.dim("  change: /permissions cautious|balanced|autopilot"));
-      console.log();
+      printSection("Permissions", [
+        ["current", ctx.permissions.preset],
+        ["detail", PRESET_LABELS[ctx.permissions.preset]],
+        ["change", "/permissions cautious|balanced|autopilot"],
+      ]);
       return;
     }
     case "models":
@@ -643,33 +651,34 @@ async function handleSlash(
       if (arg) {
         const found = MODEL_CATALOG.find((m) => m.id === arg || m.displayName === arg);
         if (!found) {
-          console.log(chalk.yellow(`\n  Unknown model '${arg}'. Try /models\n`));
+          printPhase(`Unknown model '${arg}'. Try /models`, "warn");
           return;
         }
         if (!resolveAuth(found.provider)) {
-          console.log(
-            chalk.yellow(
-              `\n  Provider '${found.provider}' not connected. /connect ${found.provider}\n`
-            )
+          printPhase(
+            `Provider '${found.provider}' not connected. /connect ${found.provider}`,
+            "warn"
           );
           return;
         }
         ctx.setProvider(found.provider);
         ctx.setModel(found.id);
-        console.log(chalk.green(`\n  model → ${found.provider}/${found.id}\n`));
+        printPhase(`model → ${found.provider}/${found.id}`);
         return;
       }
       console.log();
+      console.log(`  ${statusDot("active")} ${theme.muted("models")}`);
       for (const m of MODEL_CATALOG) {
         const connected = !!resolveAuth(m.provider);
         const active =
-          m.id === ctx.getModel() ? chalk.green(" ●") : chalk.dim(" ·");
-        const status = connected ? "" : chalk.dim(" (not connected)");
+          m.id === ctx.getModel() ? statusDot("ok") : statusDot("idle");
+        const status = connected ? "" : theme.muted(" (not connected)");
         console.log(
-          `${active} ${m.id}  ${chalk.dim(m.displayName)}  $${m.inputPerMillion}/$${m.outputPerMillion} per 1M${status}`
+          `  ${active} ${m.id}  ${theme.muted(m.displayName)}  $${m.inputPerMillion}/$${m.outputPerMillion} per 1M${status}`
         );
       }
-      console.log(chalk.dim("\n  switch: /models <model-id>\n"));
+      printMuted("switch: /models <model-id>");
+      console.log();
       return;
     }
     case "connect": {
@@ -677,29 +686,30 @@ async function handleSlash(
       const p = await connectFlow(rl, provider);
       ctx.setProvider(p);
       ctx.setModel(defaultModelFor(p));
-      console.log(chalk.green(`\n  connected ${p} · model ${ctx.getModel()}\n`));
+      printPhase(`connected ${p} · model ${ctx.getModel()}`);
       return;
     }
     case "disconnect": {
       const p = (arg as ProviderId) || ctx.getProvider();
       removeAuth(p);
-      console.log(chalk.dim(`\n  removed credentials for ${p}\n`));
+      printMuted(`removed credentials for ${p}`);
+      console.log();
       return;
     }
     case "status": {
-      console.log();
-      console.log(`  provider  ${ctx.getProvider()}`);
-      console.log(`  model     ${ctx.getModel()}`);
-      console.log(`  preset    ${ctx.permissions.preset}`);
-      console.log(`  harness   ${describeHarness(ctx.harness)}`);
-      console.log(`  run       ${ctx.harness.runId}`);
       const auth = listAuth();
-      console.log(`  auth      ${auth.map((a) => a.provider).join(", ") || "(none stored)"}`);
-      console.log();
+      printSection("Status", [
+        ["provider", ctx.getProvider()],
+        ["model", ctx.getModel()],
+        ["preset", ctx.permissions.preset],
+        ["harness", describeHarness(ctx.harness)],
+        ["run", ctx.harness.runId],
+        ["auth", auth.map((a) => a.provider).join(", ") || "(none stored)"],
+      ]);
       return;
     }
     default:
-      console.log(chalk.yellow(`\n  Unknown command /${cmd}. Try /help\n`));
+      printPhase(`Unknown command /${cmd}. Try /help`, "warn");
   }
 }
 
@@ -710,13 +720,13 @@ async function connectFlow(
   console.log();
   let provider: ProviderId = forced ?? "anthropic";
   if (!forced) {
-    console.log(chalk.bold("  Connect a provider"));
-    console.log(`  ${chalk.cyan("1")}  Anthropic`);
-    console.log(`  ${chalk.cyan("2")}  OpenAI`);
-    console.log(`  ${chalk.cyan("3")}  OpenAI-compatible (Gateway, Ollama, proxy)`);
+    console.log(`  ${statusDot("active")} ${theme.accent("Connect a provider")}`);
+    console.log(`  ${theme.brandBright("1")}  Anthropic`);
+    console.log(`  ${theme.brandBright("2")}  OpenAI`);
+    console.log(`  ${theme.brandBright("3")}  OpenAI-compatible (Gateway, Ollama, proxy)`);
     console.log();
     while (true) {
-      const ans = (await question(rl, chalk.dim("  Choose 1/2/3 [1]: "))).trim();
+      const ans = (await question(rl, theme.muted("  choose › "))).trim();
       if (!ans || ans === "1") {
         provider = "anthropic";
         break;
@@ -734,19 +744,20 @@ async function connectFlow(
 
   let baseUrl: string | undefined;
   if (provider === "openai-compatible") {
-    baseUrl = (
-      await question(
-        rl,
-        chalk.dim("  Base URL [http://localhost:11434/v1]: ")
-      )
-    ).trim() || "http://localhost:11434/v1";
+    baseUrl =
+      (
+        await question(
+          rl,
+          theme.muted("  Base URL [http://localhost:11434/v1]: ")
+        )
+      ).trim() || "http://localhost:11434/v1";
   }
 
   const keyPrompt =
     provider === "openai-compatible"
       ? "  API key (optional for local, Enter to skip): "
       : "  API key: ";
-  const apiKey = (await question(rl, chalk.dim(keyPrompt))).trim();
+  const apiKey = (await question(rl, theme.muted(keyPrompt))).trim();
 
   if (provider !== "openai-compatible" && !apiKey) {
     throw new Error("API key required");
@@ -759,7 +770,6 @@ async function connectFlow(
     label: provider,
   });
 
-  // Prefer env-free confirmation
   const check = resolveAuth(provider);
   if (!check) throw new Error("Failed to store credentials");
   return provider;
