@@ -58,6 +58,16 @@ export interface SecretFinding {
   fix: string;
 }
 
+// Placeholder DB URLs are not leaks: local test dummies like
+// postgresql://user:password@localhost:5432/test trip the credentialed-URL
+// pattern but never leave the machine. (Dogfood finding, Nexus vitest.config.)
+const PLACEHOLDER_DB_URL =
+  /(?:postgresql|mysql|mongodb):\/\/[^:]+:(?:password|changeme|change-me|example|dummy|test|secret|xxx|placeholder|root)?[^@]*@(?:localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal|example\.)/i;
+
+function isPlaceholderSecret(type: string, rawMatch: string): boolean {
+  return type === "database_url_with_creds" && PLACEHOLDER_DB_URL.test(rawMatch);
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /** Resolve the bundled Semgrep rules directory (…/packages/scanner/rules). */
@@ -97,7 +107,7 @@ export function scanFile(filePath: string, rulesDir: string = defaultRulesDir())
 
   const findings: Finding[] = [
     ...runSemgrep(resolved, rulesDir),
-    ...detectSecretsInFile(resolved),
+    ...detectSecrets(resolved),
   ];
 
   return {
@@ -136,16 +146,33 @@ export function scanFiles(files: string[], rulesDir?: string): ScanResult[] {
 
 // ─── Semgrep runner ───────────────────────────────────────────────────────────
 
-function runSemgrep(filePath: string, rulesDir: string): Finding[] {
-  if (!fs.existsSync(filePath)) return [];
+// Semgrep's own excludes for directory targets — mirrors IGNORE_PATTERNS so
+// vendored/generated code is never scanned (even outside git repos, where
+// .gitignore respect doesn't help).
+const SEMGREP_EXCLUDES = [
+  "node_modules", ".git", "dist", "build", ".next",
+  "coverage", ".spectre-cache", "future", "eval/fixtures",
+];
 
-  const result = spawnSync("semgrep", [
-    "--config", rulesDir,
-    "--json",
-    "--quiet",
-    "--no-git-ignore",
-    filePath,
-  ], { encoding: "utf-8", timeout: 30_000 });
+function runSemgrep(target: string, rulesDir: string): Finding[] {
+  if (!fs.existsSync(target)) return [];
+  const isDir = fs.statSync(target).isDirectory();
+
+  const args = ["--config", rulesDir, "--json", "--quiet"];
+  if (isDir) {
+    // One semgrep process walks the directory (fast, parallel internally);
+    // explicit excludes + gitignore respect keep vendored code out.
+    for (const ex of SEMGREP_EXCLUDES) args.push("--exclude", ex);
+  } else {
+    args.push("--no-git-ignore");
+  }
+  args.push(target);
+
+  const result = spawnSync("semgrep", args, {
+    encoding: "utf-8",
+    timeout: isDir ? 120_000 : 30_000,
+    maxBuffer: 64 * 1024 * 1024,
+  });
 
   if (result.error || !result.stdout) return [];
 
@@ -158,7 +185,9 @@ function runSemgrep(filePath: string, rulesDir: string): Finding[] {
 
   return (parsed.results ?? []).map((r: any): Finding => ({
     id: crypto.randomBytes(4).toString("hex"),
-    file: filePath,
+    // Trust semgrep's own path over the scan target — they diverge when the
+    // target is a directory.
+    file: r.path ? path.resolve(r.path) : target,
     line: r.start?.line ?? 0,
     column: r.start?.col ?? 0,
     rule: normalizeCheckId(r.check_id),
@@ -166,10 +195,19 @@ function runSemgrep(filePath: string, rulesDir: string): Finding[] {
     title: r.extra?.message?.trim() ?? r.check_id,
     description: buildDescription(r),
     fix: r.extra?.metadata?.fix ?? "Review and remediate manually",
-    fixPrompt: buildFixPrompt(r, filePath),
+    fixPrompt: buildFixPrompt(r, r.path ?? target),
     cwe: r.extra?.metadata?.cwe,
     owasp: r.extra?.metadata?.owasp,
   }));
+}
+
+/** Secret detection: per-file walk (dirs) so ignore patterns apply. */
+function detectSecrets(target: string): Finding[] {
+  if (!fs.existsSync(target)) return [];
+  if (fs.statSync(target).isDirectory()) {
+    return collectScannableFiles(target).flatMap((f) => detectSecretsInFile(f));
+  }
+  return detectSecretsInFile(target);
 }
 
 // ─── Secret detector ──────────────────────────────────────────────────────────
@@ -193,6 +231,16 @@ export function detectSecretsInContent(content: string, filePath: string): Secre
     for (const { label, pattern } of SECRET_PATTERNS) {
       pattern.lastIndex = 0;
       for (const match of line.matchAll(pattern)) {
+        // Check the full line: the credentialed-URL pattern stops at "@",
+        // so the host (the placeholder signal) isn't in the match itself.
+        if (isPlaceholderSecret(label, line)) continue;
+        // Generic bearer tokens are only worth flagging when the token part
+        // is high-entropy — otherwise every `Bearer test-token` assertion in
+        // a test file false-positives. (Dogfood finding, Nexus iru client.)
+        if (label === "generic_bearer_token") {
+          const tokenPart = match[0].replace(/^Bearer\s+/i, "");
+          if (shannonEntropy(tokenPart) < SECRET_ENTROPY_THRESHOLD) continue;
+        }
         findings.push({
           file: filePath,
           line: idx + 1,

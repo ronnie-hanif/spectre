@@ -1,7 +1,7 @@
 import * as path from "path";
 import chalk from "chalk";
 import type { Finding, Severity } from "@spectre/shared";
-import { collectScannableFiles, defaultRulesDir, getStagedFiles, scanFiles } from "@spectre/scanner";
+import { collectScannableFiles, defaultRulesDir, getStagedFiles, scanFile, scanFiles } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
 
 // ─── spectre scan <path> ──────────────────────────────────────────────────────
@@ -27,15 +27,19 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
   const projectDir = path.resolve(targetPath);
 
   // ── Collect files ──────────────────────────────────────────────────────────
-  const files = opts.staged ? getStagedFiles(projectDir) : collectScannableFiles(projectDir);
+  // Staged: scan the staged file list directly. Otherwise hand the target to
+  // scanFile — directory targets run ONE semgrep process over the tree (with
+  // excludes) instead of one process per file (~1s process startup × N files).
+  const stagedFiles = opts.staged ? getStagedFiles(projectDir) : null;
+  const fileCount = stagedFiles?.length ?? collectScannableFiles(projectDir).length;
 
-  if (opts.staged && files.length === 0) {
+  if (opts.staged && fileCount === 0) {
     if (!opts.quiet) console.log(chalk.dim("  No staged files to scan."));
     console.log(chalk.green("  ✓ spectre: clean"));
     return 0;
   }
 
-  if (files.length === 0) {
+  if (fileCount === 0) {
     console.log(chalk.dim(`  No scannable files under ${projectDir}`));
     return 0;
   }
@@ -46,7 +50,9 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
   const blockOn: Severity = opts.blockOn ?? rulesLoader.get().blockOn ?? "critical";
 
   // ── Scan ───────────────────────────────────────────────────────────────────
-  const results = scanFiles(files, defaultRulesDir());
+  const results = stagedFiles
+    ? scanFiles(stagedFiles, defaultRulesDir())
+    : [scanFile(projectDir, defaultRulesDir())];
   const allFindings = results.flatMap((r) => r.findings);
   const { active, suppressed, blocked } = rulesLoader.applyToFindings(allFindings);
   const thresholdBlocked = active.some((f) => severityGte(f.severity, blockOn));
@@ -89,7 +95,7 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
     return 1;
   }
 
-  console.log(chalk.green("  ✓ spectre: clean") + chalk.dim(` (${files.length} file${files.length > 1 ? "s" : ""} scanned)`));
+  console.log(chalk.green("  ✓ spectre: clean") + chalk.dim(` (${fileCount} file${fileCount > 1 ? "s" : ""} scanned)`));
   console.log();
   return 0;
 }
