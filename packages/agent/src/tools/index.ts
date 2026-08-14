@@ -6,6 +6,7 @@ import { defaultRulesDir, scanFile, scanFiles } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
 import type { HarnessState } from "../harness/state";
 import { isPlanningArtifact, phaseAllowsProductWrite } from "../harness/state";
+import { jailPath } from "../harness/path-jail";
 
 const MAX_READ = 200_000;
 const MAX_BASH_OUT = 80_000;
@@ -18,21 +19,17 @@ export interface ToolContext {
 export interface ToolResult {
   ok: boolean;
   output: string;
-  /** Set when a write/edit was blocked by the scanner */
+  /** Set when a write/edit was blocked by the scanner or jail */
   blocked?: boolean;
   findings?: Finding[];
 }
 
-function resolveInProject(projectDir: string, filePath: string): string {
-  const resolved = path.isAbsolute(filePath)
-    ? path.resolve(filePath)
-    : path.resolve(projectDir, filePath);
-  const root = path.resolve(projectDir);
-  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
-    // Allow absolute paths with a warning path — still permit but mark
-    return resolved;
+function resolveInProject(projectDir: string, filePath: string): { ok: true; path: string } | ToolResult {
+  const jailed = jailPath(projectDir, filePath);
+  if (!jailed.ok) {
+    return { ok: false, blocked: true, output: jailed.error };
   }
-  return resolved;
+  return { ok: true, path: jailed.absolute };
 }
 
 function formatFindings(findings: Finding[]): string {
@@ -114,15 +111,16 @@ export function runTool(
 
 function toolRead(filePath: string, ctx: ToolContext): ToolResult {
   const resolved = resolveInProject(ctx.projectDir, filePath);
-  if (!fs.existsSync(resolved)) {
+  if (!("path" in resolved)) return resolved;
+  if (!fs.existsSync(resolved.path)) {
     return { ok: false, output: `File not found: ${filePath}` };
   }
-  const stat = fs.statSync(resolved);
+  const stat = fs.statSync(resolved.path);
   if (!stat.isFile()) return { ok: false, output: `Not a file: ${filePath}` };
   if (stat.size > MAX_READ) {
     return { ok: false, output: `File too large (${stat.size} bytes). Read a smaller file.` };
   }
-  const text = fs.readFileSync(resolved, "utf8");
+  const text = fs.readFileSync(resolved.path, "utf8");
   const lines = text.split("\n");
   const numbered = lines
     .slice(0, 2000)
@@ -137,6 +135,8 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
   if (harnessBlock) return harnessBlock;
 
   const resolved = resolveInProject(ctx.projectDir, filePath);
+  if (!("path" in resolved)) return resolved;
+
   const gate = gateWrite(ctx.projectDir, filePath, content);
   if (gate.blocked) {
     return {
@@ -149,8 +149,8 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
         formatFindings(gate.findings),
     };
   }
-  fs.mkdirSync(path.dirname(resolved), { recursive: true });
-  fs.writeFileSync(resolved, content, "utf8");
+  fs.mkdirSync(path.dirname(resolved.path), { recursive: true });
+  fs.writeFileSync(resolved.path, content, "utf8");
   const warn =
     gate.active.length > 0
       ? `\nNote: ${gate.active.length} non-blocking finding(s):\n${formatFindings(gate.active)}`
@@ -168,10 +168,11 @@ function toolEdit(
   if (harnessBlock) return harnessBlock;
 
   const resolved = resolveInProject(ctx.projectDir, filePath);
-  if (!fs.existsSync(resolved)) {
+  if (!("path" in resolved)) return resolved;
+  if (!fs.existsSync(resolved.path)) {
     return { ok: false, output: `File not found: ${filePath}` };
   }
-  const original = fs.readFileSync(resolved, "utf8");
+  const original = fs.readFileSync(resolved.path, "utf8");
   if (!oldStr) return { ok: false, output: "old_string is empty" };
   const count = original.split(oldStr).length - 1;
   if (count === 0) {
@@ -196,7 +197,7 @@ function toolEdit(
         formatFindings(gate.findings),
     };
   }
-  fs.writeFileSync(resolved, next, "utf8");
+  fs.writeFileSync(resolved.path, next, "utf8");
   return { ok: true, output: `Edited ${filePath}.` };
 }
 
@@ -242,9 +243,12 @@ function toolGrep(
   glob: string | undefined,
   ctx: ToolContext
 ): ToolResult {
-  const target = searchPath
-    ? resolveInProject(ctx.projectDir, searchPath)
-    : ctx.projectDir;
+  let target = ctx.projectDir;
+  if (searchPath) {
+    const resolved = resolveInProject(ctx.projectDir, searchPath);
+    if (!("path" in resolved)) return resolved;
+    target = resolved.path;
+  }
   const args = ["-n", "--no-heading", "-e", pattern];
   if (glob) args.push("--glob", glob);
   args.push(target);
@@ -271,9 +275,12 @@ function toolGrep(
 }
 
 function toolScan(scanPath: string | undefined, ctx: ToolContext): ToolResult {
-  const resolved = scanPath
-    ? resolveInProject(ctx.projectDir, scanPath)
-    : path.resolve(ctx.projectDir);
+  let resolved = path.resolve(ctx.projectDir);
+  if (scanPath) {
+    const jailed = resolveInProject(ctx.projectDir, scanPath);
+    if (!("path" in jailed)) return jailed;
+    resolved = jailed.path;
+  }
   if (!fs.existsSync(resolved)) {
     return { ok: false, output: `Path not found: ${scanPath}` };
   }

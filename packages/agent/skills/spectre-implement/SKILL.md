@@ -3,7 +3,7 @@ name: spectre-implement
 description: >
   Execute an approved plan. Trigger on "implement", "go", "do it" only after
   approval. Mark todos done in plan.md. Run typecheck continuously. Security
-  write-gate still applies to every write/edit.
+  write-gate still applies to every write/edit. Final "done" requires /finish verify.
 user-invocable: true
 ---
 
@@ -30,7 +30,7 @@ For each task:
 1. Implement exactly what the plan says
 2. Mark the checkbox `[x]` in plan.md
 3. Run typecheck / relevant tests when available
-4. If the write gate blocks a change: fix the security issue per the finding, retry — never bypass
+4. If the write gate or path jail blocks a change: fix and retry — never bypass
 
 ## Style
 
@@ -38,7 +38,8 @@ For each task:
 - No `any` / sloppy types when the project is typed
 - Stay inside approved scope; if you discover the plan is wrong, stop and return to spectre-plan
 
-## When done
+## When tasks are complete
 
-Summarize files changed, tests run, and any security findings encountered.
-Suggest `/finish` for a validation + security review pass.
+Summarize files changed and tests run.
+**Do not claim final completion.** Tell the user to run `/finish` — the verify gate
+(scan + typecheck evidence) is the completion criterion.

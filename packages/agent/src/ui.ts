@@ -63,10 +63,13 @@ export async function pickPermissionPreset(rl: readline.Interface): Promise<Perm
 export async function askPermission(
   rl: readline.Interface,
   tool: string,
-  detail: string
+  detail: string,
+  meta?: { riskLabel?: string; reason?: string }
 ): Promise<"once" | "always" | "reject"> {
   console.log();
-  console.log(chalk.yellow(`  Allow ${tool}?`));
+  const label = meta?.riskLabel ? chalk.yellow(` [${meta.riskLabel}]`) : "";
+  console.log(chalk.yellow(`  Allow ${tool}?`) + label);
+  if (meta?.reason) console.log(chalk.dim(`  ${meta.reason}`));
   console.log(chalk.dim(`  ${detail.slice(0, 200)}${detail.length > 200 ? "…" : ""}`));
   console.log(
     chalk.dim("  [y] once   [a] always this session   [n] reject")
@@ -124,6 +127,8 @@ export function printHelp(): void {
     /exit              Quit
 
   Tip: during research/plan, product code writes are harness-blocked.
-  Every write/edit is still security-scanned; critical findings block the write.
+  Path jail: read/write/edit cannot escape the workspace.
+  Bash: push/publish/destructive/network/-c always ask (even on autopilot).
+  /finish runs a deterministic verify gate (scan + typecheck) — done requires PASS.
 `);
 }

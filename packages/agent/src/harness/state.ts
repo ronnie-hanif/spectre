@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import type { VerifyEvidence } from "./verify";
 
 export type HarnessPhase =
   | "chat"
@@ -17,6 +18,8 @@ export interface HarnessState {
   planApproved: boolean;
   /** Active skill name injected into the next turn */
   activeSkill: string | null;
+  /** Last deterministic verify evidence (/finish) */
+  lastVerify: VerifyEvidence | null;
 }
 
 export function createHarnessState(): HarnessState {
@@ -25,6 +28,7 @@ export function createHarnessState(): HarnessState {
     specDir: null,
     planApproved: false,
     activeSkill: "spectre-orchestrator",
+    lastVerify: null,
   };
 }
 
@@ -71,8 +75,7 @@ export function isPlanningArtifact(projectDir: string, filePath: string): boolea
 
 /**
  * During research/plan, product code writes are blocked.
- * During chat/implement/finish/approved→implement, normal permissions apply
- * (write gate still scans).
+ * During chat/implement/finish, normal permissions apply (write gate still scans).
  */
 export function phaseAllowsProductWrite(state: HarnessState): boolean {
   return (
@@ -87,5 +90,8 @@ export function describeHarness(state: HarnessState): string {
   if (state.specDir) bits.push(`spec=${state.specDir}`);
   if (state.planApproved) bits.push("plan=approved");
   if (state.activeSkill) bits.push(`skill=${state.activeSkill}`);
+  if (state.lastVerify) {
+    bits.push(state.lastVerify.ok ? "verify=pass" : "verify=fail");
+  }
   return bits.join(" · ");
 }

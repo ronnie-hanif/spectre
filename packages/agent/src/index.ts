@@ -13,5 +13,9 @@ export {
   isPlanningArtifact,
   phaseAllowsProductWrite,
   describeHarness,
+  jailPath,
+  classifyBash,
+  runVerify,
+  formatVerifyForPrompt,
 } from "./harness";
-export type { HarnessState, HarnessPhase, Skill } from "./harness";
+export type { HarnessState, HarnessPhase, Skill, VerifyEvidence, BashRiskLabel } from "./harness";

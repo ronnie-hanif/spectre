@@ -16,7 +16,9 @@ Phase rules:
 - research/plan: you may ONLY write files under docs/specs/ or .spectre/. Product code writes are blocked by the harness.
 - approved: plan is approved — wait for an explicit implement/go before coding.
 - implement/finish/chat: product writes allowed (still security-scanned).
-- If a write is harness-blocked or security-blocked, the file was NOT changed.
+- If a write is harness-blocked, path-jail-blocked, or security-blocked, the file was NOT changed.
+- Bash: push/publish/destructive/network/dynamic-shell always require approval (even on autopilot).
+- /finish runs a deterministic verify gate (scan + typecheck). Done requires VERIFY PASS.
 `
     : "";
 

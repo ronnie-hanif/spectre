@@ -74,9 +74,14 @@ primitives only as needed), vscode-extension, Gemini/Copilot OAuth catalog.
 - Slash commands: `/research`, `/plan`, `/approve`, `/implement`, `/finish`, `/harness`,
   `/chat`, `/connect`, `/models`, `/cost`, `/permissions`, `/help`, `/exit`.
 
-### 6.1b Harness (Research → Plan → Annotate → Implement)
-Inspired by harness engineering (Atelier, Boris Tane, Hashimoto): never write product
-code until a plan is reviewed and approved.
+### 6.1c Verify gate, bash policy, path jail (Vegvisir-inspired)
+
+| Control | Behavior |
+|---|---|
+| **Path jail** | `read`/`write`/`edit`/`grep`/`scan` paths must stay inside the workspace; rejects `..`, abs escapes, symlink escapes |
+| **Bash policy** | Allow-list for safe local cmds; always `ask` on dynamic-shell (`bash -c`), external-write (`git push`), destructive, registry publish, network/install — even on Autopilot; risk labels shown on approval |
+| **Verify gate** | `/finish` runs deterministic `scan` + detected typecheck; Done report allowed only on **VERIFY PASS**; `/implement` must not claim final completion |
+
 
 | Phase | Command | Allowed writes | Skill |
 |---|---|---|---|

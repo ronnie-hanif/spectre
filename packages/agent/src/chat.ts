@@ -27,6 +27,8 @@ import {
   createHarnessState,
   describeHarness,
   ensureSpecDir,
+  formatVerifyForPrompt,
+  runVerify,
   type HarnessState,
 } from "./harness";
 import {
@@ -226,22 +228,32 @@ async function executeToolCall(
 ): Promise<void> {
   const name = tc.name as ToolName;
   const detail = toolDetail(name, tc.arguments);
-  const effect = ctx.permissions.effectFor(name, detail);
+  const decision = ctx.permissions.decide(name, detail);
+  const effect = decision.effect;
 
   if (effect === "deny") {
-    console.log(chalk.red(`  ✗ ${name} denied by permissions`));
+    console.log(
+      chalk.red(
+        `  ✗ ${name} denied` +
+          (decision.riskLabel ? ` [${decision.riskLabel}]` : "") +
+          (decision.reason ? ` — ${decision.reason}` : "")
+      )
+    );
     ctx.messages.push({
       role: "tool",
       toolCallId: tc.id,
       name,
-      content: `Permission denied for ${name}.`,
+      content: `Permission denied for ${name}.${decision.reason ? " " + decision.reason : ""}`,
     });
     return;
   }
 
   if (effect === "ask") {
-    const decision = await askPermission(ctx.rl, name, detail);
-    if (decision === "reject") {
+    const choice = await askPermission(ctx.rl, name, detail, {
+      riskLabel: decision.riskLabel,
+      reason: decision.reason,
+    });
+    if (choice === "reject") {
       ctx.messages.push({
         role: "tool",
         toolCallId: tc.id,
@@ -250,7 +262,7 @@ async function executeToolCall(
       });
       return;
     }
-    if (decision === "always") {
+    if (choice === "always") {
       ctx.permissions.rememberAlways(name, detail);
     }
   }
@@ -264,8 +276,10 @@ async function executeToolCall(
   if (result.blocked) {
     const reason = result.findings?.length
       ? `${result.findings.length} security finding(s)`
-      : "harness phase gate";
-    console.log(chalk.red(`  ✗ write blocked — ${reason}`));
+      : result.output.includes("PATH JAIL")
+        ? "path jail"
+        : "harness phase gate";
+    console.log(chalk.red(`  ✗ blocked — ${reason}`));
   } else if (!result.ok && name === "bash") {
     console.log(chalk.yellow(`  ⚠ ${name} exited non-zero`));
   }
@@ -416,17 +430,33 @@ async function handleSlash(
             "Implement it all. When you're done with a task, mark it completed in plan.md. " +
               "Do not stop until all tasks are completed. Continuously typecheck. " +
               "Do not add unnecessary comments. Stay within the approved plan.") +
-          `\nActive spec dir: ${ctx.harness.specDir ?? "(inline plan in conversation)"}`,
+          `\nActive spec dir: ${ctx.harness.specDir ?? "(inline plan in conversation)"}` +
+          "\n\nWhen implementation is complete, do NOT claim final done yet — tell the user to run /finish. " +
+          "The verify gate (scan + typecheck) is the completion criterion.",
       };
     }
     case "finish": {
       ctx.harness.phase = "finish";
       ctx.harness.activeSkill = "spectre-finish";
-      console.log(chalk.green("\n  phase → finish\n"));
+      console.log(chalk.dim("\n  running verify gate (scan + typecheck)…"));
+      const evidence = runVerify(ctx.projectDir, {
+        target: ctx.harness.specDir ? undefined : undefined,
+      });
+      ctx.harness.lastVerify = evidence;
+      if (evidence.ok) {
+        console.log(chalk.green("  verify PASS\n"));
+      } else {
+        console.log(chalk.red("  verify FAIL — do not claim done\n"));
+        console.log(chalk.dim(evidence.summary.split("\n").map((l) => "  " + l).join("\n")));
+        console.log();
+      }
       return {
         prompt:
-          "Using spectre-finish: validate the work (diff vs plan, tests, security checklist). " +
-          "Write a short Done report. Do not push or open a PR unless I ask.",
+          "Using spectre-finish.\n\n" +
+          formatVerifyForPrompt(evidence) +
+          "\n\nWrite a short Done report only if VERIFY PASS. " +
+          "If VERIFY FAIL, list what to fix and stop — do not claim completion. " +
+          "Do not push or open a PR unless I ask.",
       };
     }
     case "permissions":
