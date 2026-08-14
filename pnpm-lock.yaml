@@ -27,8 +27,42 @@ importers:
         specifier: ^1.6.0
         version: 1.6.1(@types/node@20.19.43)
 
+  packages/agent:
+    dependencies:
+      '@spectre/providers':
+        specifier: workspace:*
+        version: link:../providers
+      '@spectre/rules':
+        specifier: workspace:*
+        version: link:../rules
+      '@spectre/scanner':
+        specifier: workspace:*
+        version: link:../scanner
+      '@spectre/shared':
+        specifier: workspace:*
+        version: link:../shared
+      chalk:
+        specifier: ^5.3.0
+        version: 5.6.2
+    devDependencies:
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.4.0
+        version: 5.9.3
+      vitest:
+        specifier: ^1.6.0
+        version: 1.6.1(@types/node@20.19.43)
+
   packages/cli:
     dependencies:
+      '@spectre/agent':
+        specifier: workspace:*
+        version: link:../agent
+      '@spectre/providers':
+        specifier: workspace:*
+        version: link:../providers
       '@spectre/rules':
         specifier: workspace:*
         version: link:../rules
@@ -129,6 +163,22 @@ importers:
       chalk:
         specifier: ^5.3.0
         version: 5.6.2
+      typescript:
+        specifier: ^5.4.0
+        version: 5.9.3
+      vitest:
+        specifier: ^1.6.0
+        version: 1.6.1(@types/node@20.19.43)
+
+  packages/providers:
+    dependencies:
+      '@spectre/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
       typescript:
         specifier: ^5.4.0
         version: 5.9.3

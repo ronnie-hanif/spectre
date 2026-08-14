@@ -1,0 +1,298 @@
+import { spawnSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import type { Finding, ToolName } from "@spectre/shared";
+import { defaultRulesDir, scanFiles } from "@spectre/scanner";
+import { SpectreRulesLoader } from "@spectre/rules";
+
+const MAX_READ = 200_000;
+const MAX_BASH_OUT = 80_000;
+
+export interface ToolContext {
+  projectDir: string;
+}
+
+export interface ToolResult {
+  ok: boolean;
+  output: string;
+  /** Set when a write/edit was blocked by the scanner */
+  blocked?: boolean;
+  findings?: Finding[];
+}
+
+function resolveInProject(projectDir: string, filePath: string): string {
+  const resolved = path.isAbsolute(filePath)
+    ? path.resolve(filePath)
+    : path.resolve(projectDir, filePath);
+  const root = path.resolve(projectDir);
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    // Allow absolute paths with a warning path — still permit but mark
+    return resolved;
+  }
+  return resolved;
+}
+
+function formatFindings(findings: Finding[]): string {
+  return findings
+    .map(
+      (f) =>
+        `- [${f.severity}] ${f.rule} @ ${f.file}:${f.line} — ${f.title}` +
+        (f.fix ? `\n  Fix: ${f.fix}` : "")
+    )
+    .join("\n");
+}
+
+/** Scan content that is about to be written; return critical findings after policy. */
+export function gateWrite(
+  projectDir: string,
+  filePath: string,
+  content: string
+): { blocked: boolean; findings: Finding[]; active: Finding[] } {
+  const tmpDir = path.join(projectDir, ".spectre-cache", "write-gate");
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const tmp = path.join(tmpDir, `gate-${Date.now()}-${path.basename(filePath)}`);
+  fs.writeFileSync(tmp, content, "utf8");
+  try {
+    const results = scanFiles([tmp], defaultRulesDir());
+    const raw = results.flatMap((r) =>
+      r.findings.map((f) => ({ ...f, file: filePath }))
+    );
+    const loader = new SpectreRulesLoader(projectDir);
+    loader.load();
+    const { active } = loader.applyToFindings(raw);
+    const blockOn = loader.get().blockOn ?? "critical";
+    const order = { critical: 0, warning: 1, info: 2 } as const;
+    const blocked = active.some((f) => order[f.severity] <= order[blockOn]);
+    const blocking = active.filter((f) => order[f.severity] <= order[blockOn]);
+    return { blocked, findings: blocking, active };
+  } finally {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function runTool(
+  name: ToolName,
+  args: Record<string, unknown>,
+  ctx: ToolContext
+): ToolResult {
+  switch (name) {
+    case "read":
+      return toolRead(String(args.path ?? ""), ctx);
+    case "write":
+      return toolWrite(String(args.path ?? ""), String(args.content ?? ""), ctx);
+    case "edit":
+      return toolEdit(
+        String(args.path ?? ""),
+        String(args.old_string ?? ""),
+        String(args.new_string ?? ""),
+        ctx
+      );
+    case "bash":
+      return toolBash(String(args.command ?? ""), ctx);
+    case "grep":
+      return toolGrep(
+        String(args.pattern ?? ""),
+        args.path ? String(args.path) : undefined,
+        args.glob ? String(args.glob) : undefined,
+        ctx
+      );
+    case "glob":
+      return toolGlob(String(args.pattern ?? ""), ctx);
+    default:
+      return { ok: false, output: `Unknown tool: ${name}` };
+  }
+}
+
+function toolRead(filePath: string, ctx: ToolContext): ToolResult {
+  const resolved = resolveInProject(ctx.projectDir, filePath);
+  if (!fs.existsSync(resolved)) {
+    return { ok: false, output: `File not found: ${filePath}` };
+  }
+  const stat = fs.statSync(resolved);
+  if (!stat.isFile()) return { ok: false, output: `Not a file: ${filePath}` };
+  if (stat.size > MAX_READ) {
+    return { ok: false, output: `File too large (${stat.size} bytes). Read a smaller file.` };
+  }
+  const text = fs.readFileSync(resolved, "utf8");
+  const lines = text.split("\n");
+  const numbered = lines
+    .slice(0, 2000)
+    .map((l, i) => `${String(i + 1).padStart(6, " ")}|${l}`)
+    .join("\n");
+  const truncated = lines.length > 2000 ? `\n… truncated ${lines.length - 2000} more lines` : "";
+  return { ok: true, output: numbered + truncated };
+}
+
+function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolResult {
+  const resolved = resolveInProject(ctx.projectDir, filePath);
+  const gate = gateWrite(ctx.projectDir, filePath, content);
+  if (gate.blocked) {
+    return {
+      ok: false,
+      blocked: true,
+      findings: gate.findings,
+      output:
+        `WRITE BLOCKED by Spectre security scan (${gate.findings.length} finding(s) at/above block threshold).\n` +
+        `Do NOT claim the file was written. Fix the issues and try again.\n` +
+        formatFindings(gate.findings),
+    };
+  }
+  fs.mkdirSync(path.dirname(resolved), { recursive: true });
+  fs.writeFileSync(resolved, content, "utf8");
+  const warn =
+    gate.active.length > 0
+      ? `\nNote: ${gate.active.length} non-blocking finding(s):\n${formatFindings(gate.active)}`
+      : "";
+  return { ok: true, output: `Wrote ${filePath} (${content.length} bytes).${warn}` };
+}
+
+function toolEdit(
+  filePath: string,
+  oldStr: string,
+  newStr: string,
+  ctx: ToolContext
+): ToolResult {
+  const resolved = resolveInProject(ctx.projectDir, filePath);
+  if (!fs.existsSync(resolved)) {
+    return { ok: false, output: `File not found: ${filePath}` };
+  }
+  const original = fs.readFileSync(resolved, "utf8");
+  if (!oldStr) return { ok: false, output: "old_string is empty" };
+  const count = original.split(oldStr).length - 1;
+  if (count === 0) {
+    return { ok: false, output: `old_string not found in ${filePath}` };
+  }
+  if (count > 1) {
+    return {
+      ok: false,
+      output: `old_string matched ${count} times in ${filePath} — provide a more unique string`,
+    };
+  }
+  const next = original.replace(oldStr, newStr);
+  const gate = gateWrite(ctx.projectDir, filePath, next);
+  if (gate.blocked) {
+    return {
+      ok: false,
+      blocked: true,
+      findings: gate.findings,
+      output:
+        `EDIT BLOCKED by Spectre security scan (${gate.findings.length} finding(s)).\n` +
+        `File was NOT modified. Fix the issues and try again.\n` +
+        formatFindings(gate.findings),
+    };
+  }
+  fs.writeFileSync(resolved, next, "utf8");
+  return { ok: true, output: `Edited ${filePath}.` };
+}
+
+function toolBash(command: string, ctx: ToolContext): ToolResult {
+  if (!command.trim()) return { ok: false, output: "Empty command" };
+  const result = spawnSync(command, {
+    cwd: ctx.projectDir,
+    shell: true,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: MAX_BASH_OUT,
+    env: process.env,
+  });
+  const stdout = result.stdout ?? "";
+  const stderr = result.stderr ?? "";
+  const code = result.status ?? (result.error ? 1 : 0);
+  let out = "";
+  if (stdout) out += stdout;
+  if (stderr) out += (out ? "\n" : "") + stderr;
+  if (result.error) out += (out ? "\n" : "") + String(result.error.message);
+  if (!out) out = `(exit ${code}, no output)`;
+  if (out.length > MAX_BASH_OUT) out = out.slice(0, MAX_BASH_OUT) + "\n… truncated";
+  return { ok: code === 0, output: `exit ${code}\n${out}` };
+}
+
+function toolGrep(
+  pattern: string,
+  searchPath: string | undefined,
+  glob: string | undefined,
+  ctx: ToolContext
+): ToolResult {
+  const target = searchPath
+    ? resolveInProject(ctx.projectDir, searchPath)
+    : ctx.projectDir;
+  const args = ["-n", "--no-heading", "-e", pattern];
+  if (glob) args.push("--glob", glob);
+  args.push(target);
+
+  const rg = spawnSync("rg", args, {
+    encoding: "utf8",
+    cwd: ctx.projectDir,
+    maxBuffer: MAX_BASH_OUT,
+  });
+  if (rg.error && (rg.error as NodeJS.ErrnoException).code === "ENOENT") {
+    // Fallback: use grep -R
+    const gArgs = ["-Rn", "-E", pattern, target];
+    const g = spawnSync("grep", gArgs, {
+      encoding: "utf8",
+      cwd: ctx.projectDir,
+      maxBuffer: MAX_BASH_OUT,
+    });
+    const out = (g.stdout || g.stderr || "").trim() || "(no matches)";
+    return { ok: true, output: out.slice(0, MAX_BASH_OUT) };
+  }
+  if (rg.status === 1) return { ok: true, output: "(no matches)" };
+  const out = (rg.stdout || rg.stderr || "").trim();
+  return { ok: rg.status === 0, output: (out || "(no matches)").slice(0, MAX_BASH_OUT) };
+}
+
+function toolGlob(pattern: string, ctx: ToolContext): ToolResult {
+  // Prefer rg --files -g pattern; fallback to find
+  const rg = spawnSync("rg", ["--files", "-g", pattern, ctx.projectDir], {
+    encoding: "utf8",
+    maxBuffer: MAX_BASH_OUT,
+  });
+  if (!rg.error) {
+    const files = (rg.stdout || "")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 200)
+      .map((f) => path.relative(ctx.projectDir, f) || f);
+    return { ok: true, output: files.length ? files.join("\n") : "(no matches)" };
+  }
+
+  const matches: string[] = [];
+  walk(ctx.projectDir, ctx.projectDir, pattern, matches);
+  return {
+    ok: true,
+    output: matches.length ? matches.slice(0, 200).join("\n") : "(no matches)",
+  };
+}
+
+function walk(root: string, dir: string, pattern: string, out: string[]): void {
+  if (out.length >= 200) return;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  const re = globToRegExp(pattern);
+  for (const ent of entries) {
+    if (ent.name === "node_modules" || ent.name === ".git" || ent.name === "dist") continue;
+    const full = path.join(dir, ent.name);
+    const rel = path.relative(root, full);
+    if (ent.isDirectory()) walk(root, full, pattern, out);
+    else if (re.test(rel) || re.test(ent.name)) out.push(rel);
+  }
+}
+
+function globToRegExp(glob: string): RegExp {
+  const escaped = glob
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*/g, "{{GLOBSTAR}}")
+    .replace(/\*/g, "[^/]*")
+    .replace(/\?/g, "[^/]")
+    .replace(/{{GLOBSTAR}}/g, ".*");
+  return new RegExp(`^${escaped}$`);
+}

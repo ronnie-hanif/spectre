@@ -2,9 +2,11 @@
 
 export type Severity = 'critical' | 'warning' | 'info'
 
+export type ProviderId = 'anthropic' | 'openai' | 'openai-compatible'
+
+/** @deprecated Use ProviderId — kept for older IPC/session types */
 export type ProviderName =
-  | 'anthropic'
-  | 'openai'
+  | ProviderId
   | 'gemini'
   | 'mistral'
   | 'copilot'
@@ -13,7 +15,55 @@ export type ProviderName =
 
 export type AuthMethod = 'byok' | 'oauth' | 'oidc'
 
-// ─── Provider request/response (shared across all adapters) ───────────────────
+export type PermissionEffect = 'allow' | 'ask' | 'deny'
+
+export type PermissionPreset = 'cautious' | 'balanced' | 'autopilot'
+
+export type ToolName = 'read' | 'write' | 'edit' | 'bash' | 'grep' | 'glob'
+
+// ─── Chat / tool-calling (agent runtime) ─────────────────────────────────────
+
+export interface ToolCall {
+  id: string
+  name: string
+  arguments: Record<string, unknown>
+}
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool'
+  content: string | null
+  toolCalls?: ToolCall[]
+  toolCallId?: string
+  name?: string
+}
+
+export interface ToolDefinition {
+  name: string
+  description: string
+  parameters: Record<string, unknown>
+}
+
+export interface CompletionRequest {
+  model: string
+  messages: ChatMessage[]
+  tools?: ToolDefinition[]
+  maxTokens?: number
+  system?: string
+}
+
+export interface CompletionUsage {
+  inputTokens: number
+  outputTokens: number
+}
+
+export interface CompletionResult {
+  message: ChatMessage
+  usage: CompletionUsage
+  model: string
+  provider: ProviderId
+}
+
+// ─── Legacy provider request/response ────────────────────────────────────────
 
 export interface ProviderRequest {
   prompt: string
@@ -74,10 +124,11 @@ export interface AgentMessage {
 
 export interface SpectreSession {
   id: string
-  containerId: string
+  containerId?: string
   projectDir: string
-  socketPath: string
+  socketPath?: string
   startedAt: string
   model: string
   provider?: ProviderName | string
+  permissionPreset?: PermissionPreset
 }

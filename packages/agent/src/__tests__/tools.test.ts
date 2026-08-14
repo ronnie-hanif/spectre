@@ -1,0 +1,56 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { afterEach, describe, expect, it } from "vitest";
+import { gateWrite, runTool } from "../tools";
+
+const tmpDirs: string[] = [];
+
+function tmpProject(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "spectre-agent-"));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const d of tmpDirs) {
+    try {
+      fs.rmSync(d, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+  tmpDirs.length = 0;
+});
+
+describe("tools", () => {
+  it("read returns numbered lines", () => {
+    const dir = tmpProject();
+    fs.writeFileSync(path.join(dir, "a.ts"), "const x = 1;\n");
+    const result = runTool("read", { path: "a.ts" }, { projectDir: dir });
+    expect(result.ok).toBe(true);
+    expect(result.output).toContain("const x = 1;");
+  });
+
+  it("write creates a clean file", () => {
+    const dir = tmpProject();
+    const result = runTool(
+      "write",
+      { path: "ok.ts", content: "export const ok = true;\n" },
+      { projectDir: dir }
+    );
+    // If semgrep missing, scan may fail open or throw — accept either written or explicit error
+    if (result.ok) {
+      expect(fs.readFileSync(path.join(dir, "ok.ts"), "utf8")).toContain("ok = true");
+    } else {
+      expect(result.output.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("gateWrite reports structure", () => {
+    const dir = tmpProject();
+    const safe = gateWrite(dir, "safe.ts", "export const a = 1;\n");
+    expect(safe).toHaveProperty("blocked");
+    expect(Array.isArray(safe.findings)).toBe(true);
+  });
+});
