@@ -36,24 +36,28 @@ sh packages/scanner/eval/run-eval.sh
 | Decision | Choice |
 |---|---|
 | Entry | Bare `spectre` → interactive chat |
+| Harness | Research → Plan → Annotate → Implement (Atelier / Boris Tane style) |
 | Models | Multi-provider: Anthropic, OpenAI, OpenAI-compatible |
 | Auth | OpenCode-style `/connect` + env keys; encrypted local store |
 | Permissions | Startup picker: Cautious / Balanced / Autopilot (`allow`/`ask`/`deny`) |
-| UX order | Chat first → change summaries → cost/model visibility |
 | Security | Scanner gates every write/edit; critical blocks + model must fix |
+| Phase gate | During research/plan, only `docs/specs/**` writes allowed |
+| Validate pre | Fail-closed path jail + phase + main/master + workflow scope |
+| Ledger | `.spectre/runs/<runId>/` decisions.jsonl + manifest (`workflow_id`, `policy_version`) |
+| CCR | Compress large tool outputs into context; `retrieve` fetches originals |
 | Plugins | Keep MCP + OpenCode plugin + `guard` |
 
 ## DEFERRED
 - Full Docker sandbox (run on host first; permissions are the v1 control)
 - Gemini / Copilot OAuth / full model catalog
-- Plan → diff-approve flow (chat first)
+- Full Atelier skill catalog (oracle/grill-me, multi-agent review) — start with RPI core
 - Hosted dashboard, paid tiers
 - `future/` packages stay parked unless pulled in deliberately
 
 ## Next, in order
-1. Agent chat loop + tools + permission presets + write gate
-2. `/connect`, `/models`, session cost
-3. Dogfood on real projects; drive FP rate ~0
+1. ~~Agent chat + tools + permission presets + write gate~~
+2. ~~Harness skills + phase gates (`/research` `/plan` `/approve` `/implement` `/finish`)~~
+3. Dogfood the harness on real projects; drive FP rate ~0
 4. PR bot inline comments on a real PR
 5. Open source + npm publish + v0.1.0
 

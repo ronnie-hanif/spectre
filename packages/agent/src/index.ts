@@ -4,3 +4,30 @@ export { PermissionManager, PRESET_LABELS, PRESET_RULES } from "./permissions";
 export { gateWrite, runTool } from "./tools";
 export { TOOL_DEFINITIONS } from "./tools/definitions";
 export { buildSystemPrompt } from "./system";
+export { SPECTRE_LOGO, printLogo, printBanner, theme, statusDot, logoFor } from "./ui";
+export {
+  createHarnessState,
+  loadSkills,
+  getSkill,
+  ensureSpecDir,
+  isPlanningArtifact,
+  phaseAllowsProductWrite,
+  describeHarness,
+  jailPath,
+  classifyBash,
+  runVerify,
+  formatVerifyForPrompt,
+  compressToolOutput,
+  retrieveCached,
+  POLICY_VERSION,
+  RunLedger,
+  validatePreWrite,
+} from "./harness";
+export type {
+  HarnessState,
+  HarnessPhase,
+  Skill,
+  VerifyEvidence,
+  BashRiskLabel,
+  CompressResult,
+} from "./harness";

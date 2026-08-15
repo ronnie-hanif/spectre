@@ -31,7 +31,8 @@ cost. If I already use Claude Code or OpenCode, I can still plug Spectre in."
 - Not a full Docker/microVM sandbox (host execution + permission prompts for v1).
 - Not a six-provider OAuth kitchen sink on day one (Anthropic + OpenAI +
   OpenAI-compatible only).
-- Not plan→diff-approve as the default UX (chat first).
+- Not a full Atelier skill catalog (oracle/grill-me, multi-agent review) — RPI
+  core + security gates first.
 - Not dropping the plugin path — MCP / OpenCode / `guard` remain secondary.
 
 ---
@@ -70,7 +71,31 @@ primitives only as needed), vscode-extension, Gemini/Copilot OAuth catalog.
   - **Autopilot** — tools mostly `allow`; dangerous bash patterns (`rm -rf`, `git push --force`, `dd`, disk wipes) still `ask`
 - If no provider credential: enter `/connect` flow before first completion.
 - Streaming assistant text; tool calls shown; permission prompts when effect is `ask`.
-- Slash commands: `/connect`, `/models`, `/cost`, `/permissions`, `/help`, `/exit`.
+- Slash commands: `/research`, `/plan`, `/approve`, `/implement`, `/finish`, `/harness`,
+  `/workflow`, `/scope`, `/allow-main`, `/runs`,
+  `/chat`, `/connect`, `/models`, `/cost`, `/permissions`, `/help`, `/exit`.
+
+### 6.1c Verify gate, bash policy, path jail (Vegvisir-inspired)
+
+| Control | Behavior |
+|---|---|
+| **Path jail** | `read`/`write`/`edit`/`grep`/`scan` paths must stay inside the workspace; rejects `..`, abs escapes, symlink escapes |
+| **Bash policy** | Allow-list for safe local cmds; always `ask` on dynamic-shell (`bash -c`), external-write (`git push`), destructive, registry publish, network/install — even on Autopilot; risk labels shown on approval |
+| **Verify gate** | `/finish` runs deterministic `scan` + detected typecheck; Done report allowed only on **VERIFY PASS**; `/implement` must not claim final completion |
+
+
+| Phase | Command | Allowed writes | Skill |
+|---|---|---|---|
+| research | `/research [topic]` | `docs/specs/**` only | spectre-research |
+| plan | `/plan` | `docs/specs/**` only | spectre-plan |
+| approved | `/approve` | none yet | — |
+| implement | `/implement` / `/go` | product + specs | spectre-implement |
+| finish | `/finish` | product + specs | spectre-finish |
+| chat | `/chat` | freeform (still scanned) | orchestrator |
+
+Artifacts: `docs/specs/YYYY-MM-DD-<slug>/{research,plan}.md`.
+Human annotates `plan.md` in their editor; `/plan` revises until `/approve`.
+Skills live in `packages/agent/skills/*/SKILL.md`.
 
 ### 6.2 Tools
 | Tool | Behavior |
@@ -81,8 +106,19 @@ primitives only as needed), vscode-extension, Gemini/Copilot OAuth catalog.
 | `bash` | Run shell command in project cwd (permission-gated) |
 | `grep` | Ripgrep-style content search |
 | `glob` | Find files by pattern |
+| `scan` | Run Spectre scanner on a path (always allowed) |
+| `retrieve` | Fetch full CCR-cached tool output by `cache_id` |
 
 Permission effects: `allow` | `ask` | `deny`. On `ask`: once / always (session) / reject.
+
+Large tool outputs may be **CCR-compressed** into the model context (originals under
+`.spectre/runs/<runId>/tool-cache/`). Security / `VALIDATE_PRE` / path-jail messages are never compressed.
+
+### 6.2.1 Validate pre + ledger
+Before product writes: path jail → phase gate → protected branch (main/master) → workflow scope globs.
+Every session writes a decision ledger to `.spectre/runs/<runId>/` (`manifest.json`, `decisions.jsonl`) with `workflow_id` + `policy_version`.
+
+Slash extras: `/workflow`, `/scope`, `/allow-main`, `/runs`.
 
 ### 6.3 Providers & auth
 - Day-one providers: **anthropic**, **openai**, **openai-compatible** (base URL + key; covers Vercel AI Gateway, Ollama with OpenAI shim, proxies).

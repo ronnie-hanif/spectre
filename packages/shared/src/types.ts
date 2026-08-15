@@ -19,7 +19,7 @@ export type PermissionEffect = 'allow' | 'ask' | 'deny'
 
 export type PermissionPreset = 'cautious' | 'balanced' | 'autopilot'
 
-export type ToolName = 'read' | 'write' | 'edit' | 'bash' | 'grep' | 'glob' | 'scan'
+export type ToolName = 'read' | 'write' | 'edit' | 'bash' | 'grep' | 'glob' | 'scan' | 'retrieve'
 
 // ─── Chat / tool-calling (agent runtime) ─────────────────────────────────────
 
