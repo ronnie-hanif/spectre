@@ -1,10 +1,8 @@
 ```
-███████╗██████╗ ███████╗ ██████╗████████╗██████╗ ███████╗
-██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝
-███████╗██████╔╝█████╗  ██║        ██║   ██████╔╝█████╗  
-╚════██║██╔═══╝ ██╔══╝  ██║        ██║   ██╔══██╗██╔══╝  
-███████║██║     ███████╗╚██████╗   ██║   ██║  ██║███████╗
-╚══════╝╚═╝     ╚══════╝ ╚═════╝   ╚═╝   ╚═╝  ╚═╝╚══════╝
+ ___ ___ ___ ___ _____ ___ ___
+/ __| _ \ __/ __|_   _| _ \ __|
+\__ \  _/ _| (__  | | |   / _|
+|___/_| |___\___| |_| |_|_\___|
 ```
 
 # Spectre
@@ -99,14 +97,15 @@ In-session slash commands:
 
 ### Terminal design
 
-Launch banner defaults to **ANSI Shadow** (Option A); narrower terminals
-auto-fall back to Slant (≥48 cols) or Small (&lt;48 cols).
+In-terminal launch banner defaults to **ANSI Shadow** (Option A) on wide
+terminals; auto-falls back to Slant / Small on narrow ones. The README header
+uses **Small** (~31 cols) so GitHub mobile does not clip the wordmark.
 
 ```
-███████╗██████╗ ███████╗ ██████╗████████╗██████╗ ███████╗
-██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝
-███████╗██████╔╝█████╗  ██║        ██║   ██████╔╝█████╗
-…
+ ___ ___ ___ ___ _____ ___ ___
+/ __| _ \ __/ __|_   _| _ \ __|
+\__ \  _/ _| (__  | | |   / _|
+|___/_| |___\___| |_| |_|_\___|
   security-first coding agent   v0.1.0
 
   ● rules verified  18/18 caught · 0 false positives
@@ -119,7 +118,7 @@ muted `#888780`, dim `#5F5E5A`, error `#E24B4A`.
 
 | Element | Pattern |
 |---|---|
-| **Wordmark** | ANSI Shadow (default) · Slant · Small — `logoFor()` / `printLogo(style)` |
+| **Wordmark** | ANSI Shadow (terminal default) · Slant · Small (README / narrow) |
 | **Status dots** | `●` ok / warn / error / active · `·` idle |
 | **Prompts** | `you ›` · `spectre ›` |
 | **Tools** | `▸ tool detail` · CCR notes as `⎿ …` |
