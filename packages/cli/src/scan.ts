@@ -2,14 +2,8 @@ import * as path from "path";
 import * as fs from "fs";
 import chalk from "chalk";
 import type { Finding, ScanResult, Severity } from "@spectre/shared";
-import {
-  collectScannableFiles,
-  defaultRulesDir,
-  getStagedFiles,
-  scanFile,
-  scanFiles,
-} from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import { collectScannableFiles, getStagedFiles } from "@spectre/scanner";
+import { scanWithPolicy } from "@spectre/rules";
 
 // ─── spectre scan <path> ──────────────────────────────────────────────────────
 // Spec §6.1: Semgrep rules + secret detector. Prints findings, exits 1 when
@@ -39,7 +33,6 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
   const projectDir = path.resolve(targetPath);
   const format = opts.format ?? "text";
 
-  // ── Collect files ──────────────────────────────────────────────────────────
   let files: string[] | null = null;
   if (opts.filesList) {
     const listPath = path.resolve(opts.filesList);
@@ -80,35 +73,26 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
     return 0;
   }
 
-  // ── Load project policy ────────────────────────────────────────────────────
-  const rulesLoader = new SpectreRulesLoader(projectDir);
-  rulesLoader.load();
-  const blockOn: Severity = opts.blockOn ?? rulesLoader.get().blockOn ?? "critical";
+  const policy = files
+    ? scanWithPolicy(projectDir, { kind: "files", files }, { blockOn: opts.blockOn })
+    : scanWithPolicy(projectDir, { kind: "path", path: projectDir }, { blockOn: opts.blockOn });
 
-  // ── Scan ───────────────────────────────────────────────────────────────────
-  const results: ScanResult[] = files
-    ? scanFiles(files, defaultRulesDir())
-    : [scanFile(projectDir, defaultRulesDir())];
-
-  const scannerError = results.find((r) => r.ok === false);
-  if (scannerError && format === "text") {
+  if (policy.scannerError && format === "text") {
     console.error(chalk.red(`  ✗ spectre: scanner unavailable`));
-    console.error(chalk.dim(`  ${scannerError.error}`));
+    console.error(chalk.dim(`  ${policy.scannerError}`));
     return 2;
   }
 
-  const allFindings = results.flatMap((r) => r.findings);
-  const { active, suppressed, blocked } = rulesLoader.applyToFindings(allFindings);
-  const thresholdBlocked = active.some((f) => severityGte(f.severity, blockOn));
+  const { active, suppressed, blocked, blockOn, results } = policy;
+  const thresholdBlocked = blocked;
 
   if (format === "json") {
     const byFile = groupFindingsByFile(results, active, !files);
     writeJsonOutput(byFile, opts);
-    if (scannerError) return 2;
+    if (policy.scannerError) return 2;
     return thresholdBlocked || (blocked && severityGte(blockOn, "info")) ? 1 : 0;
   }
 
-  // ── Print findings: severity  file:line  title  → fix ─────────────────────
   const sorted = [...active].sort(
     (a, b) =>
       SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
@@ -128,7 +112,6 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
     }
   }
 
-  // ── Summary ────────────────────────────────────────────────────────────────
   const counts = countBySeverity(active);
   console.log();
   console.log(

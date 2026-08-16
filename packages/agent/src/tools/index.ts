@@ -2,8 +2,7 @@ import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import type { Finding, ToolName } from "@spectre/shared";
-import { defaultRulesDir, scanFile, scanFiles } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import { scanWithPolicy } from "@spectre/rules";
 import type { HarnessState } from "../harness/state";
 import { jailPath } from "../harness/path-jail";
 import { validatePreWrite } from "../harness/validate-pre";
@@ -54,41 +53,17 @@ export function gateWrite(
   active: Finding[];
   scannerError?: string;
 } {
-  const tmpDir = path.join(projectDir, ".spectre-cache", "write-gate");
-  fs.mkdirSync(tmpDir, { recursive: true });
-  const tmp = path.join(tmpDir, `gate-${Date.now()}-${path.basename(filePath)}`);
-  fs.writeFileSync(tmp, content, "utf8");
-  try {
-    const results = scanFiles([tmp], defaultRulesDir());
-    const unhealthy = results.find((r) => r.ok === false);
-    if (unhealthy) {
-      return {
-        blocked: true,
-        findings: [],
-        active: [],
-        scannerError:
-          unhealthy.error ??
-          "scanner unavailable — install Semgrep to enable the write gate",
-      };
-    }
-    const raw = results.flatMap((r) =>
-      r.findings.map((f) => ({ ...f, file: filePath }))
-    );
-    const loader = new SpectreRulesLoader(projectDir);
-    loader.load();
-    const { active } = loader.applyToFindings(raw);
-    const blockOn = loader.get().blockOn ?? "critical";
-    const order = { critical: 0, warning: 1, info: 2 } as const;
-    const blocked = active.some((f) => order[f.severity] <= order[blockOn]);
-    const blocking = active.filter((f) => order[f.severity] <= order[blockOn]);
-    return { blocked, findings: blocking, active };
-  } finally {
-    try {
-      fs.unlinkSync(tmp);
-    } catch {
-      /* ignore */
-    }
-  }
+  const policy = scanWithPolicy(projectDir, {
+    kind: "content",
+    path: filePath,
+    content,
+  });
+  return {
+    blocked: policy.blocked || Boolean(policy.scannerError),
+    findings: policy.blocking,
+    active: policy.active,
+    scannerError: policy.scannerError,
+  };
 }
 
 export function runTool(
@@ -355,11 +330,16 @@ function toolScan(scanPath: string | undefined, ctx: ToolContext): ToolResult {
     return { ok: false, output: `Path not found: ${scanPath}` };
   }
 
-  const result = scanFile(resolved, defaultRulesDir());
-  const loader = new SpectreRulesLoader(ctx.projectDir);
-  loader.load();
-  const { active, suppressed, blocked } = loader.applyToFindings(result.findings);
+  const policy = scanWithPolicy(ctx.projectDir, { kind: "path", path: resolved });
+  if (policy.scannerError) {
+    return {
+      ok: false,
+      blocked: true,
+      output: `Spectre scan failed: ${policy.scannerError}`,
+    };
+  }
 
+  const { active, suppressed, blocked } = policy;
   const rel = (f: Finding) => path.relative(ctx.projectDir, f.file) || path.basename(f.file);
   const order = { critical: 0, warning: 1, info: 2 } as const;
   const sorted = [...active].sort((a, b) => order[a.severity] - order[b.severity]);
