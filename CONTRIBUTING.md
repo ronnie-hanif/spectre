@@ -1,107 +1,83 @@
 # Contributing to Spectre
 
-Thanks for your interest in contributing. Spectre is MIT licensed and welcoming to contributors of all experience levels.
+Thanks for your interest in contributing. Spectre is MIT licensed.
 
 ## Before you start
 
-Read [SECURITY.md](./SECURITY.md). Security is the core of this project — every contribution should be evaluated through that lens.
+Read [SPEC.md](./SPEC.md) and [FOCUS.md](./FOCUS.md) — Spectre is an
+**open-source coding agent with a security write gate**, not a Docker sandbox
+product. Read [SECURITY.md](./SECURITY.md) for how to report vulnerabilities.
 
 ## Setup
 
 ```bash
-# Prerequisites: Node 20+, pnpm 9+, Docker
+# Prerequisites: Node 20+, pnpm 9+, Semgrep (required for the write gate)
 
-git clone https://github.com/spectre-dev/spectre
+git clone https://github.com/vercel-it/spectre
 cd spectre
 pnpm install
 
-# Build the sandbox image (required for integration tests)
-pnpm sandbox:build
+# Build the packages you need
+pnpm --filter @spectre/shared --filter @spectre/rules \
+     --filter @spectre/scanner --filter @spectre/providers \
+     --filter @spectre/agent --filter @spectre/cli build
+
+# Link the CLI
+cd packages/cli && pnpm link --global
 
 # Run tests
 pnpm test
 
-# Run a single package
-pnpm --filter @spectre/scanner test
+# Scanner eval (must stay green: 18/18 vuln, 0 FP)
+sh packages/scanner/eval/run-eval.sh
 ```
 
 ## Project structure
 
 ```
 packages/
-  cli/          # spectre start / stop / status / report
-  sandbox/      # Dockerfile + spawn orchestrator
-  scanner/      # Semgrep daemon, secret detector, OWASP rules
-  agent/        # Unix socket server (runs inside container)
-  host-proxy/   # LLM API proxy (host only, has network access)
-  shared/       # Shared types and IPC protocol
-apps/
-  vscode-extension/
-  web-dashboard/
+  agent/            # Interactive chat loop, harness, tools, write gate
+  providers/        # Anthropic / OpenAI / OpenAI-compatible + auth
+  scanner/          # Semgrep rules + secret detector + eval
+  cli/              # spectre (chat) + scan / watch / init / guard / auth
+  rules/            # .spectrerules loader
+  mcp/              # Secondary: Claude Code MCP tools
+  opencode-plugin/  # Secondary: OpenCode write interception
+  pr-bot/           # GitHub Action PR review workflow
+  deploy-gate/      # Pre-ship scorecard (MCP / plugin)
+  shared/           # Shared types
+future/             # Deferred (sandbox, arena, …) — do not expand for v0.1
 ```
 
 ## What to work on
 
-Good first issues are labeled [`good first issue`](https://github.com/spectre-dev/spectre/issues?q=label%3A%22good+first+issue%22).
+v0.1 priority (see SPEC §9):
 
-High-impact areas:
-- **New scanner rules** — adding Semgrep rules for new vulnerability patterns (`packages/scanner/rules/`)
-- **Secret pattern coverage** — adding patterns for new API key formats (`packages/scanner/src/daemon.ts`)
-- **VS Code extension UX** — improving how findings are surfaced inline
-- **Pre-deploy gate checks** — adding new checks to the deploy gate
-- **Documentation** — architecture docs, user guides, examples
+1. Write-gate reliability (fail closed; eval green)
+2. Dogfood the agent on real projects
+3. PR bot posts a real inline comment
+4. npm publish
 
-## Adding a scanner rule
+Avoid expanding deferred `future/` packages or secondary polish until the
+definition of done is met.
 
-Rules live in `packages/scanner/rules/`. Each rule is a Semgrep YAML file.
+## Rule authoring law
 
-```yaml
-# packages/scanner/rules/my-new-rule.yaml
-rules:
-  - id: spectre.my-new-rule
-    patterns:
-      - pattern: |
-          eval($X)
-    message: >
-      eval() executes arbitrary code. If $X contains user input, this is
-      a critical remote code execution vulnerability.
-    languages: [javascript, typescript]
-    severity: ERROR
-    metadata:
-      cwe: CWE-95
-      owasp: A03:2021
-      fix: "Remove eval() and replace with a safe alternative"
+A Semgrep rule ships only if:
+
+- It has a recall fixture under `packages/scanner/eval/fixtures/vuln/`
+- It keeps **0 findings** on the clean corpus
+
+```sh
+sh packages/scanner/eval/run-eval.sh
 ```
 
-Write a test alongside the rule in `packages/scanner/rules/__tests__/`.
+## Pull requests
 
-## Pull request checklist
+- Keep PRs focused; prefer product-intent fixes over drive-by refactors
+- Add or update tests for write-gate / scanner behavior
+- Do not mark SPEC DoD items done without evidence
 
-- [ ] Tests pass (`pnpm test`)
-- [ ] Types check (`pnpm typecheck`)
-- [ ] Lint passes (`pnpm lint`)
-- [ ] New scanner rules include test cases
-- [ ] Security-sensitive changes include a threat model note in the PR description
-- [ ] No secrets in committed files (CI enforces this, but double-check)
+## License
 
-## Commit style
-
-We use [Conventional Commits](https://conventionalcommits.org):
-
-```
-feat(scanner): add rule for prototype pollution
-fix(sandbox): correct seccomp policy for arm64
-docs: update architecture diagram
-```
-
-## Release process
-
-Releases are managed with [Changesets](https://github.com/changesets/changesets). If your PR changes user-facing behavior, add a changeset:
-
-```bash
-pnpm changeset
-```
-
-## Code of conduct
-
-Be kind. This project exists to make security accessible, not to gatekeep it.
+MIT © Spectre contributors

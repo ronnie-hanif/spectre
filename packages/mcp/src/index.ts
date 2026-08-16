@@ -33,8 +33,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import * as path from "path";
 import * as fs from "fs";
-import { scanFile, defaultRulesDir } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import { scanWithPolicy } from "@spectre/rules";
 import { runDeployGate } from "@spectre/deploy-gate";
 
 const projectDir = process.cwd();
@@ -109,17 +108,23 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         };
       }
 
-      const result = scanFile(filePath, defaultRulesDir());
-      const rulesLoader = new SpectreRulesLoader(projectDir);
-      rulesLoader.load();
-      const { active } = rulesLoader.applyToFindings(result.findings);
+      const policy = scanWithPolicy(projectDir, { kind: "path", path: filePath });
+      if (policy.scannerError) {
+        return {
+          content: [{ type: "text", text: `Scan failed: ${policy.scannerError}` }],
+          isError: true,
+        };
+      }
+
+      const { active } = policy;
+      const durationMs = policy.results[0]?.durationMs ?? 0;
 
       if (active.length === 0) {
         return {
           content: [
             {
               type: "text",
-              text: `✓ No security findings in ${args?.file} (scanned in ${result.durationMs}ms)`,
+              text: `✓ No security findings in ${args?.file} (scanned in ${durationMs}ms)`,
             },
           ],
         };

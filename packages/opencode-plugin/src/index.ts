@@ -1,6 +1,6 @@
 import { tool, type Plugin } from "@opencode-ai/plugin";
-import { ScannerDaemon, scanFile, defaultRulesDir } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import { ScannerDaemon, defaultRulesDir } from "@spectre/scanner";
+import { SpectreRulesLoader, scanWithPolicy } from "@spectre/rules";
 import * as path from "path";
 import * as fs from "fs";
 
@@ -35,7 +35,7 @@ export const SpectrePlugin: Plugin = async (input) => {
       .catch(() => {});
 
   // Background watcher keeps .spectre-scan-results.json fresh for the
-  // compaction hook; ad-hoc scans use scanFile directly. NO initial sweep:
+  // compaction hook; ad-hoc scans use scanWithPolicy. NO initial sweep:
   // this runs inside the OpenCode process and a synchronous sweep would
   // freeze the TUI (semgrep runs via spawnSync per file).
   const rulesDir = defaultRulesDir();
@@ -99,35 +99,29 @@ export const SpectrePlugin: Plugin = async (input) => {
       const scanInput = contentBeingWritten(output?.args ?? {});
       if (!scanInput) return;
 
-      const ext = path.extname(scanInput.filePath) || ".ts";
-      const tmpPath = path.join(
-        projectDir,
-        `.spectre-tmp-${process.pid}-${Date.now()}${ext}`
-      );
-      fs.writeFileSync(tmpPath, scanInput.content, "utf-8");
+      const policy = scanWithPolicy(projectDir, {
+        kind: "content",
+        path: scanInput.filePath,
+        content: scanInput.content,
+      });
 
-      let result;
-      try {
-        result = scanFile(tmpPath, rulesDir);
-      } finally {
-        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
-      }
-
-      const { active, blocked } = rulesLoader.applyToFindings(result.findings);
-
-      if (blocked) {
-        const criticalFindings = active.filter((f) => f.severity === "critical");
-        const summary = criticalFindings
-          .slice(0, 3)
-          .map((f) => `• ${f.title} → ${f.fix}`)
-          .join("\n");
-        // Throwing fails the tool call — the agent sees why and can fix it.
+      if (policy.scannerError) {
         throw new Error(
-          `[Spectre] Write blocked — ${criticalFindings.length} critical finding${criticalFindings.length > 1 ? "s" : ""} in ${path.basename(scanInput.filePath)}:\n${summary}\n\nFix these issues before writing the file.`
+          `[Spectre] Write blocked — scanner unavailable: ${policy.scannerError}`
         );
       }
 
-      const warnings = active.filter((f) => f.severity === "warning");
+      if (policy.blocked) {
+        const summary = policy.blocking
+          .slice(0, 3)
+          .map((f) => `• ${f.title} → ${f.fix}`)
+          .join("\n");
+        throw new Error(
+          `[Spectre] Write blocked — ${policy.blocking.length} finding${policy.blocking.length > 1 ? "s" : ""} at/above ${policy.blockOn} in ${path.basename(scanInput.filePath)}:\n${summary}\n\nFix these issues before writing the file.`
+        );
+      }
+
+      const warnings = policy.active.filter((f) => f.severity === "warning");
       if (warnings.length > 0) {
         log(
           "warn",
@@ -145,14 +139,12 @@ export const SpectrePlugin: Plugin = async (input) => {
       const abs = path.isAbsolute(filePath) ? filePath : path.join(projectDir, filePath);
       if (!fs.existsSync(abs)) return;
 
-      const result = scanFile(abs, rulesDir);
-      const { active } = rulesLoader.applyToFindings(result.findings);
-      if (active.length > 0) {
-        log(
-          "info",
-          `${path.basename(abs)}: ${active.length} finding(s) — run spectre scan for details`
-        );
-      }
+      const policy = scanWithPolicy(projectDir, { kind: "path", path: abs });
+      if (policy.scannerError || policy.active.length === 0) return;
+      log(
+        "info",
+        `${path.basename(abs)}: ${policy.active.length} finding(s) — run spectre scan for details`
+      );
     },
 
     // ── 4. Compaction — carry the security posture forward ────────────────
@@ -207,14 +199,15 @@ export const SpectrePlugin: Plugin = async (input) => {
             return `File not found: ${args.path}`;
           }
 
-          const result = scanFile(targetPath, rulesDir);
-          const { active } = rulesLoader.applyToFindings(result.findings);
-
-          if (active.length === 0) {
+          const policy = scanWithPolicy(base, { kind: "path", path: targetPath });
+          if (policy.scannerError) {
+            return `Scan failed: ${policy.scannerError}`;
+          }
+          if (policy.active.length === 0) {
             return `✓ No security findings in ${args.path ?? "project"}`;
           }
 
-          return active
+          return policy.active
             .map(
               (f) =>
                 `[${f.severity.toUpperCase()}] ${path.basename(f.file)}:${f.line} — ${f.title}\n  Fix: ${f.fix}`

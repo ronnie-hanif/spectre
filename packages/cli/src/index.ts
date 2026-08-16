@@ -53,15 +53,36 @@ program
   .option("--staged", "Scan git staged files only (pre-commit)", false)
   .option("--fail-on-block", "Exit 1 on findings at/above the block threshold (default behavior)")
   .option("--block-on <severity>", "Block threshold: critical | warning | info")
-  .action(async (target = ".", opts: { staged: boolean; blockOn?: Severity }) => {
-    try {
-      const code = await runScan(target, { staged: opts.staged, blockOn: opts.blockOn });
-      process.exit(code);
-    } catch (err: any) {
-      console.error("  spectre scan failed: " + err.message);
-      process.exit(2);
+  .option("--files <path>", "Newline-separated file list to scan (PR bot)")
+  .option("--format <fmt>", "Output format: text | json", "text")
+  .option("--output <path>", "Write JSON results to this path (with --format json)")
+  .action(
+    async (
+      target = ".",
+      opts: {
+        staged: boolean;
+        blockOn?: Severity;
+        files?: string;
+        format?: string;
+        output?: string;
+      }
+    ) => {
+      try {
+        const format = opts.format === "json" ? "json" : "text";
+        const code = await runScan(target, {
+          staged: opts.staged,
+          blockOn: opts.blockOn,
+          filesList: opts.files,
+          format,
+          output: opts.output,
+        });
+        process.exit(code);
+      } catch (err: any) {
+        console.error("  spectre scan failed: " + err.message);
+        process.exit(2);
+      }
     }
-  });
+  );
 
 // ─── spectre init ─────────────────────────────────────────────────────────────
 

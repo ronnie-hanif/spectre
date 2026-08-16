@@ -188,6 +188,9 @@ importers:
 
   packages/rules:
     dependencies:
+      '@spectre/scanner':
+        specifier: workspace:*
+        version: link:../scanner
       '@spectre/shared':
         specifier: workspace:*
         version: link:../shared

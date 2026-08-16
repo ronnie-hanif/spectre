@@ -1,8 +1,8 @@
 import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { defaultRulesDir, collectScannableFiles, scanFiles } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import { collectScannableFiles } from "@spectre/scanner";
+import { scanWithPolicy } from "@spectre/rules";
 
 export interface VerifyEvidence {
   scan: {
@@ -67,14 +67,20 @@ function runScanEvidence(projectDir: string, target?: string): VerifyEvidence["s
       summary: "scan: no scannable files",
     };
   }
-  const results = scanFiles(files, defaultRulesDir());
-  const raw = results.flatMap((r) => r.findings);
-  const loader = new SpectreRulesLoader(projectDir);
-  loader.load();
-  const { active } = loader.applyToFindings(raw);
-  const critical = active.filter((f) => f.severity === "critical").length;
-  const warning = active.filter((f) => f.severity === "warning").length;
-  const info = active.filter((f) => f.severity === "info").length;
+  const policy = scanWithPolicy(projectDir, { kind: "files", files });
+  if (policy.scannerError) {
+    return {
+      ran: true,
+      critical: 0,
+      warning: 0,
+      info: 0,
+      ok: false,
+      summary: `scan: unavailable — ${policy.scannerError}`,
+    };
+  }
+  const critical = policy.active.filter((f) => f.severity === "critical").length;
+  const warning = policy.active.filter((f) => f.severity === "warning").length;
+  const info = policy.active.filter((f) => f.severity === "info").length;
   return {
     ran: true,
     critical,

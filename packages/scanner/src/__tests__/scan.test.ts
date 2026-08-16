@@ -34,12 +34,28 @@ afterAll(() => {
 describe('scanFile on a directory', () => {
   it('skips node_modules and attributes findings to real files', () => {
     const result = scanFile(tmpDir)
+    expect(result.ok).not.toBe(false)
     expect(result.findings.length).toBeGreaterThan(0)
     for (const f of result.findings) {
       expect(f.file).not.toBe(tmpDir) // not attributed to the directory
       expect(f.file).not.toContain('node_modules')
     }
     expect(result.findings.some((f) => f.file.endsWith(path.join('src', 'app.ts')))).toBe(true)
+  })
+})
+
+describe('scanner health', () => {
+  it('reports ok:false when semgrep is not on PATH', () => {
+    const prev = process.env.PATH
+    process.env.PATH = '/tmp/spectre-empty-path-no-semgrep'
+    try {
+      const file = path.join(tmpDir, 'src', 'app.ts')
+      const result = scanFile(file)
+      expect(result.ok).toBe(false)
+      expect(result.error).toMatch(/semgrep/i)
+    } finally {
+      process.env.PATH = prev
+    }
   })
 })
 
