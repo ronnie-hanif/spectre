@@ -105,8 +105,9 @@ export function scanFile(filePath: string, rulesDir: string = defaultRulesDir())
   const start = Date.now();
   const resolved = path.resolve(filePath);
 
+  const semgrep = runSemgrep(resolved, rulesDir);
   const findings: Finding[] = [
-    ...runSemgrep(resolved, rulesDir),
+    ...semgrep.findings,
     ...detectSecrets(resolved),
   ];
 
@@ -115,6 +116,8 @@ export function scanFile(filePath: string, rulesDir: string = defaultRulesDir())
     scannedAt: new Date().toISOString(),
     durationMs: Date.now() - start,
     findings: dedupeFindings(findings),
+    ok: semgrep.ok,
+    error: semgrep.error,
   };
 }
 
@@ -154,8 +157,16 @@ const SEMGREP_EXCLUDES = [
   "coverage", ".spectre-cache", "future", "eval/fixtures",
 ];
 
-function runSemgrep(target: string, rulesDir: string): Finding[] {
-  if (!fs.existsSync(target)) return [];
+interface SemgrepRun {
+  findings: Finding[];
+  ok: boolean;
+  error?: string;
+}
+
+function runSemgrep(target: string, rulesDir: string): SemgrepRun {
+  if (!fs.existsSync(target)) {
+    return { findings: [], ok: false, error: `scan target missing: ${target}` };
+  }
   const isDir = fs.statSync(target).isDirectory();
 
   const args = ["--config", rulesDir, "--json", "--quiet"];
@@ -174,16 +185,38 @@ function runSemgrep(target: string, rulesDir: string): Finding[] {
     maxBuffer: 64 * 1024 * 1024,
   });
 
-  if (result.error || !result.stdout) return [];
+  if (result.error) {
+    const code = (result.error as NodeJS.ErrnoException).code;
+    const msg =
+      code === "ENOENT"
+        ? "semgrep not found — install Semgrep (https://semgrep.dev) to enable the write gate"
+        : `semgrep failed to start: ${result.error.message}`;
+    return { findings: [], ok: false, error: msg };
+  }
+
+  if (!result.stdout) {
+    const stderr = (result.stderr || "").trim().slice(0, 200);
+    return {
+      findings: [],
+      ok: false,
+      error:
+        stderr ||
+        `semgrep returned no output (exit ${result.status ?? "?"})`,
+    };
+  }
 
   let parsed: any;
   try {
     parsed = JSON.parse(result.stdout);
   } catch {
-    return [];
+    return {
+      findings: [],
+      ok: false,
+      error: "semgrep returned invalid JSON",
+    };
   }
 
-  return (parsed.results ?? []).map((r: any): Finding => ({
+  const findings = (parsed.results ?? []).map((r: any): Finding => ({
     id: crypto.randomBytes(4).toString("hex"),
     // Trust semgrep's own path over the scan target — they diverge when the
     // target is a directory.
@@ -199,6 +232,8 @@ function runSemgrep(target: string, rulesDir: string): Finding[] {
     cwe: r.extra?.metadata?.cwe,
     owasp: r.extra?.metadata?.owasp,
   }));
+
+  return { findings, ok: true };
 }
 
 /** Secret detection: per-file walk (dirs) so ignore patterns apply. */

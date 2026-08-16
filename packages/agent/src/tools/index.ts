@@ -48,13 +48,30 @@ export function gateWrite(
   projectDir: string,
   filePath: string,
   content: string
-): { blocked: boolean; findings: Finding[]; active: Finding[] } {
+): {
+  blocked: boolean;
+  findings: Finding[];
+  active: Finding[];
+  /** Scanner could not run — write must not proceed */
+  scannerError?: string;
+} {
   const tmpDir = path.join(projectDir, ".spectre-cache", "write-gate");
   fs.mkdirSync(tmpDir, { recursive: true });
   const tmp = path.join(tmpDir, `gate-${Date.now()}-${path.basename(filePath)}`);
   fs.writeFileSync(tmp, content, "utf8");
   try {
     const results = scanFiles([tmp], defaultRulesDir());
+    const unhealthy = results.find((r) => r.ok === false);
+    if (unhealthy) {
+      return {
+        blocked: true,
+        findings: [],
+        active: [],
+        scannerError:
+          unhealthy.error ??
+          "scanner unavailable — install Semgrep to enable the write gate",
+      };
+    }
     const raw = results.flatMap((r) =>
       r.findings.map((f) => ({ ...f, file: filePath }))
     );
@@ -157,6 +174,29 @@ function toolRead(filePath: string, ctx: ToolContext): ToolResult {
   return { ok: true, output: numbered + truncated };
 }
 
+function formatGateBlock(
+  kind: "WRITE" | "EDIT",
+  gate: ReturnType<typeof gateWrite>
+): string {
+  if (gate.scannerError) {
+    return (
+      `${kind} BLOCKED by Spectre — scanner unavailable.\n` +
+      `${gate.scannerError}\n` +
+      `Install Semgrep (https://semgrep.dev), then retry. File was NOT written.`
+    );
+  }
+  const noun = kind === "WRITE" ? "written" : "modified";
+  return (
+    `${kind} BLOCKED by Spectre security scan (${gate.findings.length} finding(s)` +
+    (kind === "WRITE" ? " at/above block threshold" : "") +
+    `).\n` +
+    (kind === "WRITE"
+      ? `Do NOT claim the file was ${noun}. Fix the issues and try again.\n`
+      : `File was NOT ${noun}. Fix the issues and try again.\n`) +
+    formatFindings(gate.findings)
+  );
+}
+
 function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolResult {
   const harnessBlock = harnessWriteBlock(ctx, filePath);
   if (harnessBlock) return harnessBlock;
@@ -170,10 +210,7 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
       ok: false,
       blocked: true,
       findings: gate.findings,
-      output:
-        `WRITE BLOCKED by Spectre security scan (${gate.findings.length} finding(s) at/above block threshold).\n` +
-        `Do NOT claim the file was written. Fix the issues and try again.\n` +
-        formatFindings(gate.findings),
+      output: formatGateBlock("WRITE", gate),
     };
   }
   fs.mkdirSync(path.dirname(resolved.path), { recursive: true });
@@ -218,10 +255,7 @@ function toolEdit(
       ok: false,
       blocked: true,
       findings: gate.findings,
-      output:
-        `EDIT BLOCKED by Spectre security scan (${gate.findings.length} finding(s)).\n` +
-        `File was NOT modified. Fix the issues and try again.\n` +
-        formatFindings(gate.findings),
+      output: formatGateBlock("EDIT", gate),
     };
   }
   fs.writeFileSync(resolved.path, next, "utf8");

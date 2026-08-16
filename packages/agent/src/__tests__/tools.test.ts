@@ -32,25 +32,54 @@ describe("tools", () => {
     expect(result.output).toContain("const x = 1;");
   });
 
-  it("write creates a clean file", () => {
+  it("write creates a clean file when scanner is healthy", () => {
     const dir = tmpProject();
     const result = runTool(
       "write",
       { path: "ok.ts", content: "export const ok = true;\n" },
       { projectDir: dir }
     );
-    // If semgrep missing, scan may fail open or throw — accept either written or explicit error
-    if (result.ok) {
-      expect(fs.readFileSync(path.join(dir, "ok.ts"), "utf8")).toContain("ok = true");
-    } else {
-      expect(result.output.length).toBeGreaterThan(0);
-    }
+    expect(result.ok).toBe(true);
+    expect(result.blocked).not.toBe(true);
+    expect(fs.readFileSync(path.join(dir, "ok.ts"), "utf8")).toContain("ok = true");
   });
 
-  it("gateWrite reports structure", () => {
+  it("gateWrite blocks known eval vuln content", () => {
+    const dir = tmpProject();
+    const gate = gateWrite(
+      dir,
+      "vuln.ts",
+      "export function go(q: string) { return eval(q) }\n"
+    );
+    expect(gate.scannerError).toBeUndefined();
+    expect(gate.blocked).toBe(true);
+    expect(gate.findings.length).toBeGreaterThan(0);
+    expect(gate.findings.some((f) => /eval/i.test(f.rule) || /eval/i.test(f.title))).toBe(
+      true
+    );
+  });
+
+  it("write tool blocks vuln content and does not create the file", () => {
+    const dir = tmpProject();
+    const result = runTool(
+      "write",
+      {
+        path: "bad.ts",
+        content: "export function go(q: string) { return eval(q) }\n",
+      },
+      { projectDir: dir }
+    );
+    expect(result.ok).toBe(false);
+    expect(result.blocked).toBe(true);
+    expect(result.output).toMatch(/WRITE BLOCKED/);
+    expect(fs.existsSync(path.join(dir, "bad.ts"))).toBe(false);
+  });
+
+  it("gateWrite reports structure for clean content", () => {
     const dir = tmpProject();
     const safe = gateWrite(dir, "safe.ts", "export const a = 1;\n");
-    expect(safe).toHaveProperty("blocked");
+    expect(safe.blocked).toBe(false);
+    expect(safe.scannerError).toBeUndefined();
     expect(Array.isArray(safe.findings)).toBe(true);
   });
 

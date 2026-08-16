@@ -102,6 +102,13 @@ export interface ScanResult {
   scannedAt: string
   durationMs: number
   findings: Finding[]
+  /**
+   * false when the scanner could not run (e.g. Semgrep missing/crashed).
+   * Omit or true when healthy. Write gate must fail closed when ok === false.
+   */
+  ok?: boolean
+  /** Human-readable reason when ok === false */
+  error?: string
 }
 
 // ─── IPC ──────────────────────────────────────────────────────────────────────

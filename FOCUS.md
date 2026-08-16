@@ -57,9 +57,11 @@ sh packages/scanner/eval/run-eval.sh
 ## Next, in order
 1. ~~Agent chat + tools + permission presets + write gate~~
 2. ~~Harness skills + phase gates (`/research` `/plan` `/approve` `/implement` `/finish`)~~
-3. Dogfood the harness on real projects; drive FP rate ~0
-4. PR bot inline comments on a real PR
-5. Open source + npm publish + v0.1.0
+3. ~~Write gate fail-closed + vuln→block integration tests~~
+4. ~~PR bot CLI contract (`--files` / `--format json` / `--output`)~~
+5. Dogfood the harness on real projects; drive FP rate ~0
+6. PR bot posts a verified inline comment on a real PR
+7. Open source + npm publish + v0.1.0
 
 ## The metric that matters
 **False-positive rate** on the write gate. A security agent that cries wolf

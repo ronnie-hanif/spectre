@@ -2,37 +2,56 @@
 
 ## Threat model
 
-Spectre is designed around one core assumption: **the AI agent and the code it generates are untrusted inputs.**
+Spectre is designed around one core assumption: **the AI agent and the code it
+generates are untrusted inputs.** Every `write` / `edit` is scanned before it
+lands. Critical findings block the tool; the model must fix its own code.
+
+v0.1 runs on the host with permission prompts (Cautious / Balanced / Autopilot).
+A full Docker / microVM sandbox is **deferred** (see SPEC §4 / §10).
 
 ### What Spectre protects against
 
 | Threat | Mitigation |
 |---|---|
-| Agent executes system commands | `--network none`, `--cap-drop ALL`, seccomp blocks `execve` |
-| Agent exfiltrates source code | No network egress from container; host proxy logs all LLM calls |
-| Agent writes credentials to disk | Secret scanner on every file write; pre-commit hook blocks staging |
-| Vulnerable code reaches production | SAST + OWASP checks on write; pre-deploy gate blocks on critical findings |
-| Dependency supply chain attack | Dependency audit on every `package.json` change; CVE check pre-deploy |
-| Container escape via kernel exploit | Seccomp profile blocks `ptrace`, `mount`, `bpf`, namespace syscalls |
-| Prompt injection via scanned file | Scanner runs in isolated process; findings are structured data, not re-prompted |
+| Agent writes vulnerable code (SQLi, XSS, `eval`, missing auth, …) | Semgrep rules on every write/edit; critical findings block |
+| Agent hardcodes secrets | Secret detector (regex + entropy) on write/edit and `spectre scan` |
+| Agent escapes the project tree | Path jail on read/write/edit/grep/scan |
+| Destructive / push / publish shell | Bash risk policy — ask even on Autopilot |
+| Insecure commits | `spectre init` pre-commit hook runs `spectre scan --staged` |
+| PR introduces vulns | PR bot workflow (when CLI + Action are wired) |
 
-### What Spectre does NOT protect against
+### What Spectre does NOT protect against (v0.1)
 
-- Vulnerabilities in the host Docker daemon itself
-- Physical access to the developer's machine
-- Malicious code in the Spectre sandbox image (verify image digest)
-- AI models that generate intentionally malicious code (Spectre scans output, it cannot predict intent)
+- A compromised host or malicious local user
+- Network exfiltration by allowed `bash` commands the user approved
+- Vulns outside the Semgrep/secret rule packs
+- AI models that generate intentionally malicious code (Spectre scans output; it cannot predict intent)
+- Full container isolation (deferred)
 
-## Verifying the sandbox image
+## Scanner availability
 
-Always verify the image digest before use:
+The write gate **fails closed** when Semgrep cannot run. Install Semgrep before
+using Spectre as a coding agent:
 
 ```bash
-docker pull ghcr.io/spectre-dev/spectre-sandbox:latest
-docker image inspect ghcr.io/spectre-dev/spectre-sandbox:latest \
-  --format='{{index .RepoDigests 0}}'
-# Compare to the digest published in each release
+# macOS
+brew install semgrep
+
+# pip
+pip install semgrep
 ```
+
+Without Semgrep, writes and edits are blocked with a clear error — Spectre will
+not silently allow insecure writes.
+
+## Verifying the scanner
+
+```sh
+sh packages/scanner/eval/run-eval.sh
+```
+
+Expected: **18/18** vulnerable fixtures caught, **0** false positives on the
+clean corpus.
 
 ## Reporting a vulnerability
 
@@ -46,21 +65,21 @@ Include:
 - Potential impact
 - Any suggested mitigations
 
-We will acknowledge within 48 hours and aim to issue a fix within 14 days for critical issues.
+We will acknowledge within 48 hours and aim to issue a fix within 14 days for
+critical issues.
 
-We follow coordinated disclosure — please give us 90 days before public disclosure.
+We follow coordinated disclosure — please give us 90 days before public
+disclosure.
 
 ## Scope
 
 In scope:
-- Container escape vulnerabilities
-- Sandbox policy bypasses (network, filesystem, syscall)
-- Secret leakage from the scanner or host proxy
-- Authentication bypasses in the host proxy
+- Write-gate bypasses (writes landing without a scan when Semgrep is available)
+- Fail-open behavior when the scanner is unhealthy
+- Secret leakage from the scanner or auth store (`~/.config/spectre/`)
+- Path-jail escapes
 - Dependency vulnerabilities in Spectre itself
 
-Out of scope:
-- Vulnerabilities in Docker/containerd (report to those projects)
-- Vulnerabilities in Semgrep (report to Semgrep)
-- Social engineering attacks
-- Denial of service via resource exhaustion
+Out of scope (v0.1):
+- Container escape / seccomp (sandbox not shipping)
+- Hosted multi-tenant SaaS concerns

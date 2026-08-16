@@ -70,7 +70,8 @@ pnpm install && pnpm --filter @spectre/shared --filter @spectre/rules \
 cd packages/cli && pnpm link --global
 ```
 
-Requirements: Node ≥ 20, pnpm 9, [Semgrep](https://semgrep.dev).
+Requirements: Node ≥ 20, pnpm 9, [Semgrep](https://semgrep.dev) (**required** —
+the write gate fails closed if Semgrep is unavailable).
 
 ## Use
 

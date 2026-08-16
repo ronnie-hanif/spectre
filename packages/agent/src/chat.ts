@@ -12,10 +12,12 @@ import {
   defaultModelFor,
   estimateCostUsd,
   firstConnectedProvider,
+  getSavedPermissionPreset,
   listAuth,
   removeAuth,
   resolveAuth,
   saveAuth,
+  savePermissionPreset,
   MODEL_CATALOG,
 } from "@spectre/providers";
 import { PermissionManager, PRESET_LABELS } from "./permissions";
@@ -95,11 +97,15 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
   try {
     printLogo();
 
+    const savedPreset = getSavedPermissionPreset();
     const preset =
       opts.preset ??
       (opts.skipPresetPrompt || !process.stdin.isTTY
         ? ("balanced" as PermissionPreset)
-        : await pickPermissionPreset(rl));
+        : savedPreset ?? (await pickPermissionPreset(rl)));
+    if (!opts.preset && !opts.skipPresetPrompt && process.stdin.isTTY) {
+      savePermissionPreset(preset);
+    }
     const permissions = new PermissionManager(preset);
 
     let provider = opts.provider ?? firstConnectedProvider();
@@ -636,7 +642,8 @@ async function handleSlash(
     case "permission": {
       if (arg === "cautious" || arg === "balanced" || arg === "autopilot") {
         ctx.permissions.setPreset(arg);
-        printPhase(`preset → ${arg}`);
+        savePermissionPreset(arg);
+        printPhase(`preset → ${arg} (saved)`);
         return;
       }
       printSection("Permissions", [
