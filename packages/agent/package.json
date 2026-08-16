@@ -6,6 +6,8 @@
   "types": "./dist/index.d.ts",
   "files": ["dist", "skills"],
   "scripts": {
+    "clean": "rm -rf dist",
+    "prebuild": "pnpm run clean",
     "build": "tsc",
     "dev": "tsc --watch",
     "test": "vitest run"
