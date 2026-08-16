@@ -52,7 +52,6 @@ export function gateWrite(
   blocked: boolean;
   findings: Finding[];
   active: Finding[];
-  /** Scanner could not run — write must not proceed */
   scannerError?: string;
 } {
   const tmpDir = path.join(projectDir, ".spectre-cache", "write-gate");
@@ -178,21 +177,22 @@ function formatGateBlock(
   kind: "WRITE" | "EDIT",
   gate: ReturnType<typeof gateWrite>
 ): string {
+  const noun = kind === "WRITE" ? "written" : "modified";
   if (gate.scannerError) {
     return (
       `${kind} BLOCKED by Spectre — scanner unavailable.\n` +
       `${gate.scannerError}\n` +
-      `Install Semgrep (https://semgrep.dev), then retry. File was NOT written.`
+      `Install Semgrep (https://semgrep.dev), then retry. File was NOT ${noun}.`
     );
   }
-  const noun = kind === "WRITE" ? "written" : "modified";
-  return (
-    `${kind} BLOCKED by Spectre security scan (${gate.findings.length} finding(s)` +
-    (kind === "WRITE" ? " at/above block threshold" : "") +
-    `).\n` +
-    (kind === "WRITE"
+  const threshold = kind === "WRITE" ? " at/above block threshold" : "";
+  const guidance =
+    kind === "WRITE"
       ? `Do NOT claim the file was ${noun}. Fix the issues and try again.\n`
-      : `File was NOT ${noun}. Fix the issues and try again.\n`) +
+      : `File was NOT ${noun}. Fix the issues and try again.\n`;
+  return (
+    `${kind} BLOCKED by Spectre security scan (${gate.findings.length} finding(s)${threshold}).\n` +
+    guidance +
     formatFindings(gate.findings)
   );
 }

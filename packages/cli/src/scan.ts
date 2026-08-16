@@ -21,11 +21,9 @@ export interface ScanOptions {
   staged?: boolean;
   blockOn?: Severity;
   quiet?: boolean;
-  /** Path to a newline-separated list of files to scan (PR bot) */
+  /** Newline-separated file list (PR bot `--files`) */
   filesList?: string;
-  /** text (default) or json */
   format?: "text" | "json";
-  /** Write JSON results here when format=json (also prints to stdout if unset) */
   output?: string;
 }
 
@@ -104,39 +102,8 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
   const thresholdBlocked = active.some((f) => severityGte(f.severity, blockOn));
 
   if (format === "json") {
-    // PR bot expects { [filePath]: ScanResult-like }
-    const byFile: Record<string, ScanResult> = {};
-    for (const r of results) {
-      const key = path.relative(process.cwd(), r.file) || r.file;
-      const fileFindings = active.filter(
-        (f) => path.resolve(f.file) === path.resolve(r.file)
-      );
-      byFile[key] = { ...r, findings: fileFindings };
-    }
-    // When scanning a directory as one result, expand active findings per file
-    if (!files && results.length === 1) {
-      const grouped = new Map<string, Finding[]>();
-      for (const f of active) {
-        const key = path.relative(process.cwd(), f.file) || f.file;
-        const arr = grouped.get(key) ?? [];
-        arr.push(f);
-        grouped.set(key, arr);
-      }
-      const expanded: Record<string, ScanResult> = {};
-      for (const [key, findings] of grouped) {
-        expanded[key] = {
-          file: path.resolve(process.cwd(), key),
-          scannedAt: results[0].scannedAt,
-          durationMs: results[0].durationMs,
-          findings,
-          ok: results[0].ok,
-          error: results[0].error,
-        };
-      }
-      writeJsonOutput(Object.keys(expanded).length ? expanded : byFile, opts);
-    } else {
-      writeJsonOutput(byFile, opts);
-    }
+    const byFile = groupFindingsByFile(results, active, !files);
+    writeJsonOutput(byFile, opts);
     if (scannerError) return 2;
     return thresholdBlocked || (blocked && severityGte(blockOn, "info")) ? 1 : 0;
   }
@@ -203,6 +170,46 @@ function writeJsonOutput(
   } else {
     console.log(json);
   }
+}
+
+/** PR bot shape: { [relativePath]: ScanResult }. */
+function groupFindingsByFile(
+  results: ScanResult[],
+  active: Finding[],
+  expandDirScan: boolean
+): Record<string, ScanResult> {
+  const byFile: Record<string, ScanResult> = {};
+  for (const r of results) {
+    const key = path.relative(process.cwd(), r.file) || r.file;
+    const fileFindings = active.filter(
+      (f) => path.resolve(f.file) === path.resolve(r.file)
+    );
+    byFile[key] = { ...r, findings: fileFindings };
+  }
+
+  if (!expandDirScan || results.length !== 1) return byFile;
+
+  const grouped = new Map<string, Finding[]>();
+  for (const f of active) {
+    const key = path.relative(process.cwd(), f.file) || f.file;
+    const arr = grouped.get(key) ?? [];
+    arr.push(f);
+    grouped.set(key, arr);
+  }
+  if (grouped.size === 0) return byFile;
+
+  const expanded: Record<string, ScanResult> = {};
+  for (const [key, findings] of grouped) {
+    expanded[key] = {
+      file: path.resolve(process.cwd(), key),
+      scannedAt: results[0].scannedAt,
+      durationMs: results[0].durationMs,
+      findings,
+      ok: results[0].ok,
+      error: results[0].error,
+    };
+  }
+  return expanded;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

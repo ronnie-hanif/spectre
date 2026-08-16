@@ -29,12 +29,7 @@ afterEach(() => {
 describe("preferences", () => {
   it("persists permission preset", () => {
     if (fs.existsSync(PREFS)) backup = fs.readFileSync(PREFS, "utf8");
-    else backup = null;
-    try {
-      if (fs.existsSync(PREFS)) fs.unlinkSync(PREFS);
-    } catch {
-      /* ignore */
-    }
+    if (fs.existsSync(PREFS)) fs.unlinkSync(PREFS);
 
     expect(getSavedPermissionPreset()).toBeUndefined();
     savePermissionPreset("cautious");
