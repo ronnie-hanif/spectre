@@ -61,14 +61,21 @@ export class PermissionManager {
   }
 
   decide(tool: ToolName, detail: string): EffectDecision {
-    const key = `${tool}:${detail}`;
-    if (this.sessionAllow.has(key) || this.sessionAllow.has(`${tool}:*`)) {
-      return { effect: "allow", reason: "session always-allow" };
-    }
-
+    // Bash: classify FIRST. Deny-tier and destructive commands can never be
+    // bypassed by a session always-allow.
     if (tool === "bash") {
       const c = classifyBash(detail, this.preset);
+      if (c.label === "command-deny" || c.label === "command-destructive") {
+        return { effect: c.effect, riskLabel: c.label, reason: c.reason };
+      }
+      if (this.sessionAllow.has("bash:*")) {
+        return { effect: "allow", reason: "session always-allow" };
+      }
       return { effect: c.effect, riskLabel: c.label, reason: c.reason };
+    }
+
+    if (this.sessionAllow.has(`${tool}:*`)) {
+      return { effect: "allow", reason: "session always-allow" };
     }
 
     return { effect: this.rules[tool] ?? "ask" };
@@ -78,8 +85,9 @@ export class PermissionManager {
     return this.decide(tool, detail).effect;
   }
 
-  rememberAlways(tool: ToolName, detail: string): void {
-    this.sessionAllow.add(`${tool}:${detail}`);
+  /** "always this session" approves the TOOL, not just this exact command. */
+  rememberAlways(tool: ToolName, _detail: string): void {
+    this.sessionAllow.add(`${tool}:*`);
   }
 
   setPreset(preset: PermissionPreset): void {

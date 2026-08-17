@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as path from "path";
 import chalk from "chalk";
 import type { Finding, Severity } from "@spectre/shared";
@@ -8,9 +9,15 @@ import { SpectreRulesLoader } from "@spectre/rules";
 // Spec §6.1: Semgrep rules + secret detector. Prints findings, exits 1 when
 // any finding is at/above the block threshold (.spectrerules blockOn,
 // default critical). Spec §6.3: --staged limits to git-staged files.
+// CI (PR bot): --files <list> + --format json + --output <file>.
 
 export interface ScanOptions {
   staged?: boolean;
+  /** Newline-delimited file list (paths relative to the scan target). */
+  files?: string;
+  format?: "text" | "json";
+  /** Write results JSON to this file (map: repo-relative path → { findings }). */
+  output?: string;
   blockOn?: Severity;
   quiet?: boolean;
 }
@@ -27,14 +34,24 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
   const projectDir = path.resolve(targetPath);
 
   // ── Collect files ──────────────────────────────────────────────────────────
-  // Staged: scan the staged file list directly. Otherwise hand the target to
+  // --files/--staged: scan an explicit list. Otherwise hand the target to
   // scanFile — directory targets run ONE semgrep process over the tree (with
   // excludes) instead of one process per file (~1s process startup × N files).
-  const stagedFiles = opts.staged ? getStagedFiles(projectDir) : null;
-  const fileCount = stagedFiles?.length ?? collectScannableFiles(projectDir).length;
+  const listedFiles = opts.files
+    ? fs.readFileSync(opts.files, "utf-8")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((f) => path.resolve(projectDir, f))
+        .filter((f) => fs.existsSync(f) && fs.statSync(f).isFile())
+    : opts.staged
+      ? getStagedFiles(projectDir)
+      : null;
+  const fileCount = listedFiles?.length ?? collectScannableFiles(projectDir).length;
 
-  if (opts.staged && fileCount === 0) {
-    if (!opts.quiet) console.log(chalk.dim("  No staged files to scan."));
+  if (listedFiles && fileCount === 0) {
+    if (!opts.quiet) console.log(chalk.dim("  No files to scan."));
+    writeJsonIfRequested(opts, projectDir, []);
     console.log(chalk.green("  ✓ spectre: clean"));
     return 0;
   }
@@ -50,12 +67,19 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
   const blockOn: Severity = opts.blockOn ?? rulesLoader.get().blockOn ?? "critical";
 
   // ── Scan ───────────────────────────────────────────────────────────────────
-  const results = stagedFiles
-    ? scanFiles(stagedFiles, defaultRulesDir())
+  const results = listedFiles
+    ? scanFiles(listedFiles, defaultRulesDir())
     : [scanFile(projectDir, defaultRulesDir())];
   const allFindings = results.flatMap((r) => r.findings);
   const { active, suppressed, blocked } = rulesLoader.applyToFindings(allFindings);
   const thresholdBlocked = active.some((f) => severityGte(f.severity, blockOn));
+
+  // ── Machine output (CI) ────────────────────────────────────────────────────
+  writeJsonIfRequested(opts, projectDir, results);
+  if (opts.format === "json" && !opts.output) {
+    console.log(JSON.stringify(toResultsMap(projectDir, results), null, 2));
+    return thresholdBlocked ? 1 : 0;
+  }
 
   // ── Print findings: severity  file:line  title  → fix ─────────────────────
   const sorted = [...active].sort(
@@ -101,6 +125,28 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Map of repo-relative path → per-file result — the PR bot's JSON contract. */
+function toResultsMap(
+  projectDir: string,
+  results: Array<{ file: string; findings: Finding[] }>
+): Record<string, { findings: Finding[] }> {
+  const map: Record<string, { findings: Finding[] }> = {};
+  for (const r of results) {
+    const rel = path.relative(projectDir, r.file) || path.basename(r.file);
+    map[rel] = { findings: r.findings };
+  }
+  return map;
+}
+
+function writeJsonIfRequested(
+  opts: ScanOptions,
+  projectDir: string,
+  results: Array<{ file: string; findings: Finding[] }>
+): void {
+  if (!opts.output) return;
+  fs.writeFileSync(opts.output, JSON.stringify(toResultsMap(projectDir, results), null, 2));
+}
 
 function severityGte(a: Severity, b: Severity): boolean {
   const order: Record<Severity, number> = { critical: 3, warning: 2, info: 1 };

@@ -100,7 +100,10 @@ export function classifyBash(
     };
   }
 
-  if (SAFE_ALLOW.test(cmd)) {
+  // Agents constantly prefix with `cd <dir> &&` — judge the actual command.
+  // (Destructive/dynamic/network checks above already ran on the full string.)
+  const effective = cmd.replace(/^cd\s+\S+\s*&&\s*/, "");
+  if (SAFE_ALLOW.test(effective)) {
     return {
       effect: "allow",
       label: "command-allow",

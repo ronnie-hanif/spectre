@@ -31,6 +31,27 @@ describe("PermissionManager", () => {
       expect(p.effectFor("retrieve", "abc123")).toBe("allow");
     }
   });
+
+  it("session always approves the tool, not just the exact command", () => {
+    const p = new PermissionManager("cautious");
+    p.rememberAlways("bash", "npm test");
+    expect(p.effectFor("bash", "npm test")).toBe("allow");
+    // a different bash command must also be allowed now
+    expect(p.effectFor("bash", "git log --oneline")).toBe("allow");
+  });
+
+  it("session always never overrides destructive or deny-tier bash", () => {
+    const p = new PermissionManager("cautious");
+    p.rememberAlways("bash", "npm test");
+    expect(p.effectFor("bash", "rm -rf /")).toBe("ask"); // destructive
+    expect(p.effectFor("bash", "dd if=/dev/zero of=/dev/disk0")).toBe("deny"); // deny tier
+  });
+
+  it("balanced sees through a leading 'cd dir &&' prefix", () => {
+    const p = new PermissionManager("balanced");
+    expect(p.effectFor("bash", "cd /Users/x/proj && git status")).toBe("allow");
+    expect(p.effectFor("bash", "cd /Users/x/proj && npm publish")).toBe("ask");
+  });
 });
 
 describe("classifyBash", () => {

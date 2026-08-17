@@ -51,11 +51,20 @@ program
   .command("scan [path]")
   .description("Scan files for security vulnerabilities and secrets")
   .option("--staged", "Scan git staged files only (pre-commit)", false)
+  .option("--files <listfile>", "Scan files listed (newline-delimited, relative to path) — CI mode")
+  .option("--format <fmt>", "Output format: text | json", "text")
+  .option("--output <file>", "Write results JSON to file (repo-relative path → findings)")
   .option("--fail-on-block", "Exit 1 on findings at/above the block threshold (default behavior)")
   .option("--block-on <severity>", "Block threshold: critical | warning | info")
-  .action(async (target = ".", opts: { staged: boolean; blockOn?: Severity }) => {
+  .action(async (target = ".", opts: { staged: boolean; files?: string; format?: string; output?: string; blockOn?: Severity }) => {
     try {
-      const code = await runScan(target, { staged: opts.staged, blockOn: opts.blockOn });
+      const code = await runScan(target, {
+        staged: opts.staged,
+        files: opts.files,
+        format: opts.format === "json" ? "json" : "text",
+        output: opts.output,
+        blockOn: opts.blockOn,
+      });
       process.exit(code);
     } catch (err: any) {
       console.error("  spectre scan failed: " + err.message);
