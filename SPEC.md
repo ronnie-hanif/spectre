@@ -175,7 +175,7 @@ Rule authoring law unchanged: no recall fixture → no ship; any clean-corpus hi
 - [ ] `scan` / `watch` / `init` / `guard` still work
 - [ ] Eval still green (18/18, 0 FP)
 - [ ] Dogfood on ≥1 real project
-- [ ] PR bot posts a real inline comment
+- [x] PR bot posts a real inline comment (verified on PR #6: 2 inline criticals, CHANGES_REQUESTED, check failed)
 - [ ] Public repo + MIT + npm + v0.1.0 tag
 
 ---
