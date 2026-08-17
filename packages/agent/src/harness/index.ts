@@ -7,3 +7,4 @@ export * from "./policy";
 export * from "./ledger";
 export * from "./validate-pre";
 export * from "./ccr";
+export * from "./compact";

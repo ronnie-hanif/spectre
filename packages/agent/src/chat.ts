@@ -24,6 +24,7 @@ import { runTool } from "./tools";
 import { buildSystemPrompt } from "./system";
 import {
   compressToolOutput,
+  compactInPlace,
   createHarnessState,
   describeHarness,
   ensureSpecDir,
@@ -209,6 +210,19 @@ async function agentTurn(ctx: {
   process.stdout.write(spectrePromptText());
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    // Deterministic compaction (no model call): fold oldest turns once the
+    // conversation grows past budget. Recent turns stay verbatim.
+    const compacted = compactInPlace(ctx.messages);
+    if (compacted.compacted) {
+      ctx.harness.ledger?.record({
+        kind: "session",
+        decision: "ok",
+        reason: "context_compacted",
+        note: `folded ${compacted.foldedCount} message(s)`,
+      });
+      printMuted(`  context compacted (${compacted.foldedCount} older message(s) summarized)\n`);
+    }
+
     const result = await complete(
       {
         model: ctx.model,
