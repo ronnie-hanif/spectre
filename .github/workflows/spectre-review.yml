@@ -51,7 +51,7 @@ jobs:
         working-directory: spectre-src
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter @spectre/shared --filter @spectre/rules --filter @spectre/scanner --filter @spectre/cli build
+          pnpm --filter @spectre/cli... build
 
       - name: Get changed files
         id: changed
