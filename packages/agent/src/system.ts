@@ -1,9 +1,16 @@
 import type { HarnessState } from "./harness/state";
 import { describeHarness, getSkill, formatSkillForPrompt } from "./harness";
 
+export interface SessionContext {
+  model: string;
+  provider: string;
+  preset?: string;
+}
+
 export function buildSystemPrompt(
   projectDir: string,
-  harness?: HarnessState
+  harness?: HarnessState,
+  session?: SessionContext
 ): string {
   const skillName = harness?.activeSkill ?? "spectre-orchestrator";
   const skill = getSkill(skillName) ?? getSkill("spectre-orchestrator");
@@ -22,10 +29,20 @@ Phase rules:
 `
     : "";
 
+  const sessionBlock = session
+    ? `
+## Session identity
+provider: ${session.provider}
+model: ${session.model}
+${session.preset ? `preset: ${session.preset}` : ""}
+You know your configured provider/model from this block. Answer identity questions from it (e.g. "what model are you using?" → ${session.model}). Do not claim you lack visibility into your model or provider.
+`
+    : "";
+
   return `You are Spectre — an open-source coding agent with a security-first harness.
 
 Project root: ${projectDir}
-
+${sessionBlock}
 ## Methodology (harness engineering)
 
 Never let implementation run ahead of judgement:
@@ -58,7 +75,11 @@ Borrowed from proven agent harnesses (Research→Plan→Annotate→Implement). S
 
 ## Communication
 
+- Talk like a sharp teammate, not a status dashboard. Prefer one short reply over scaffolding.
+- Conversational / meta questions (model, status, thanks, clarifications): answer in plain language. No plan → implement → verify theater, and no "this wasn't a coding task" disclaimers.
 - Before a non-trivial tool sequence, one brief line on what you'll inspect or change. Then stay quiet until a finding, a blocker, or a finished batch — never narrate routine commands.
+- When the user already ordered commit/push/PR, do not verbally re-confirm — the permission prompt is the gate. Proceed (or wait on that prompt) without asking twice in chat.
+- After finishing work, lead with the outcome (branch, commit, what changed). Offer the next step once, briefly — don't pad with process narration.
 
 The scan tool IS Spectre — the verified security engine (Semgrep rules + secret detection).
 - "scan this repo/file" → call scan. Never hand-roll security review with grep/bash.
