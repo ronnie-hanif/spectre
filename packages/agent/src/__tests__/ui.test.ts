@@ -10,6 +10,7 @@ import {
   printLogo,
   printPhase,
   printToolStart,
+  printToolDone,
   spectrePromptText,
   statusDot,
   theme,
@@ -35,6 +36,7 @@ describe("terminal UI", () => {
     expect(() => printHelp()).not.toThrow();
     expect(() => printPhase("phase → research")).not.toThrow();
     expect(() => printToolStart("bash", "ls -la")).not.toThrow();
+    expect(() => printToolDone("bash", 120)).not.toThrow();
   });
 
   it("uses status dots and themed prompts", () => {
