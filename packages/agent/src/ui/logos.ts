@@ -1,13 +1,17 @@
 /** Banner wordmarks — Option A (ANSI Shadow) recommended; Option C for narrow terms. */
 
-/** Option A — ANSI Shadow (~57 cols). Bold block presence. */
+/**
+ * Option A — ANSI Shadow (~63 cols).
+ * Letters are single-space separated so SPECTRE (incl. both E's) stays readable
+ * in README / proportional fonts where dense Unicode smushing collapses.
+ */
 export const LOGO_ANSI_SHADOW = [
-  "███████╗██████╗ ███████╗ ██████╗████████╗██████╗ ███████╗",
-  "██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝",
-  "███████╗██████╔╝█████╗  ██║        ██║   ██████╔╝█████╗  ",
-  "╚════██║██╔═══╝ ██╔══╝  ██║        ██║   ██╔══██╗██╔══╝  ",
-  "███████║██║     ███████╗╚██████╗   ██║   ██║  ██║███████╗",
-  "╚══════╝╚═╝     ╚══════╝ ╚═════╝   ╚═╝   ╚═╝  ╚═╝╚══════╝",
+  "███████╗ ██████╗  ███████╗ ██████╗  ████████╗ ██████╗  ███████╗",
+  "██╔════╝ ██╔══██╗ ██╔════╝ ██╔════╝ ╚══██╔══╝ ██╔══██╗ ██╔════╝",
+  "███████╗ ██████╔╝ █████╗   ██║         ██║    ██████╔╝ █████╗  ",
+  "╚════██║ ██╔═══╝  ██╔══╝   ██║         ██║    ██╔══██╗ ██╔══╝  ",
+  "███████║ ██║      ███████╗ ╚██████╗    ██║    ██║  ██║ ███████╗",
+  "╚══════╝ ╚═╝      ╚══════╝ ╚═════╝     ╚═╝    ╚═╝  ╚═╝ ╚══════╝",
 ].join("\n");
 
 /** Option B — Slant (~45 cols). Forward-leaning, lighter. */
@@ -35,7 +39,7 @@ export function pickLogoStyle(style: LogoStyle = "auto"): Exclude<LogoStyle, "au
   if (style !== "auto") return style;
   const cols = process.stdout.columns || 80;
   if (cols < 48) return "small";
-  if (cols < 62) return "slant";
+  if (cols < 68) return "slant";
   return "ansi";
 }
 
