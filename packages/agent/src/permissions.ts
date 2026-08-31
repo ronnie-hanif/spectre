@@ -1,8 +1,17 @@
 import type { PermissionEffect, PermissionPreset, ToolName } from "@spectre/shared";
 import { classifyBash, type BashRiskLabel } from "./harness/bash-policy";
+import {
+  classifyChangeRisk,
+  effectForChangeRisk,
+  type ChangeRisk,
+} from "./harness/change-risk";
 
 export type PermissionRules = Record<ToolName, PermissionEffect>;
 
+/**
+ * Base preset rules. write/edit are further refined by change-risk classification
+ * in decide() so docs/tests stay cheap while auth stays ask where policy requires.
+ */
 export const PRESET_RULES: Record<PermissionPreset, PermissionRules> = {
   cautious: {
     read: "allow",
@@ -37,8 +46,8 @@ export const PRESET_RULES: Record<PermissionPreset, PermissionRules> = {
 };
 
 export const PRESET_LABELS: Record<PermissionPreset, string> = {
-  cautious: "Cautious — read freely; confirm every edit and shell command",
-  balanced: "Balanced — confirm edits; safe shell allow-listed, else ask",
+  cautious: "Cautious — read freely; confirm medium/high-risk edits and shell",
+  balanced: "Balanced — low/medium edits free; confirm high-risk + unsafe shell",
   autopilot: "Autopilot — mostly allow; still confirm push/publish/destructive/network",
 };
 
@@ -46,6 +55,8 @@ export interface EffectDecision {
   effect: PermissionEffect;
   /** Present for bash — Vegvisir-style risk label */
   riskLabel?: BashRiskLabel;
+  /** Present for write/edit — change-risk class */
+  changeRisk?: ChangeRisk;
   reason?: string;
 }
 
@@ -76,6 +87,17 @@ export class PermissionManager {
 
     if (this.sessionAllow.has(`${tool}:*`)) {
       return { effect: "allow", reason: "session always-allow" };
+    }
+
+    // Risk-based write/edit: low friction for docs/tests; ask when risk rises.
+    if (tool === "write" || tool === "edit") {
+      const risk = classifyChangeRisk(tool, detail);
+      const effect = effectForChangeRisk(this.preset, risk);
+      return {
+        effect,
+        changeRisk: risk,
+        reason: `change-risk:${risk}`,
+      };
     }
 
     return { effect: this.rules[tool] ?? "ask" };

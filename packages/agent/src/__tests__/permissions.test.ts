@@ -3,18 +3,21 @@ import { PermissionManager } from "../permissions";
 import { classifyBash } from "../harness/bash-policy";
 
 describe("PermissionManager", () => {
-  it("cautious asks on write and bash", () => {
+  it("cautious asks on medium write and unsafe bash; allows docs", () => {
     const p = new PermissionManager("cautious");
     expect(p.effectFor("read", "src/a.ts")).toBe("allow");
+    expect(p.effectFor("write", "README.md")).toBe("allow");
     expect(p.effectFor("write", "src/a.ts")).toBe("ask");
     expect(p.effectFor("bash", "ls")).toBe("allow"); // safe allow-list
     expect(p.effectFor("bash", "make release")).toBe("ask");
   });
 
-  it("balanced allows safe git status", () => {
+  it("balanced allows safe git status and medium writes; asks high-risk writes", () => {
     const p = new PermissionManager("balanced");
     expect(p.effectFor("bash", "git status")).toBe("allow");
     expect(p.effectFor("bash", "npm install evil")).toBe("ask");
+    expect(p.effectFor("write", "src/users.ts")).toBe("allow");
+    expect(p.effectFor("write", "src/auth/login.ts")).toBe("ask");
   });
 
   it("autopilot allows most tools but asks on rm -rf and git push", () => {

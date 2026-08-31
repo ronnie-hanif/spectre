@@ -182,7 +182,8 @@ export function printHelp(): void {
   console.log(cmd("/plan [notes]", "write/revise plan.md — annotate in editor"));
   console.log(cmd("/approve", "lock the plan (does not implement)"));
   console.log(cmd("/implement | /go", "execute approved plan"));
-  console.log(cmd("/finish", "verify gate (scan + typecheck) — Done needs PASS"));
+  console.log(cmd("/finish", "changed-file verify — Done needs PASS"));
+  console.log(cmd("/finish --full", "exhaustive verify (whole project scan)"));
   console.log(cmd("/harness", "show phase / workflow / policy"));
   console.log(cmd("/chat", "freeform mode (skip phase gates)"));
   console.log();
@@ -196,11 +197,15 @@ export function printHelp(): void {
   console.log(cmd("/connect", "add a provider API key"));
   console.log(cmd("/models", "list and switch models"));
   console.log(cmd("/cost", "token usage + estimated cost"));
+  console.log(cmd("/perf", "local harness overhead metrics"));
   console.log(cmd("/permissions", "show or change permission preset"));
   console.log(cmd("/status", "provider, model, harness"));
   console.log(cmd("/help", "this help"));
   console.log(cmd("/exit", "quit"));
   console.log();
+  console.log(
+    theme.muted("  ⎿  Freeform prompts auto-route (tiny/standard/complex); slash overrides.")
+  );
   console.log(
     theme.muted("  ⎿  Large tool outputs are CCR-compressed; retrieve by cache_id.")
   );

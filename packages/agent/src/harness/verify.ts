@@ -85,7 +85,7 @@ function runScanEvidence(projectDir: string, target?: string): VerifyEvidence["s
   };
 }
 
-function runTypecheckEvidence(projectDir: string): VerifyEvidence["typecheck"] {
+export function runTypecheckEvidence(projectDir: string): VerifyEvidence["typecheck"] {
   const command = detectTypecheckCommand(projectDir);
   if (!command) {
     return {
