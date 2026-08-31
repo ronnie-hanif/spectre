@@ -204,7 +204,7 @@ export function printHelp(): void {
   console.log(cmd("/exit", "quit"));
   console.log();
   console.log(
-    theme.muted("  ⎿  Freeform prompts auto-route (tiny/standard/complex); slash overrides.")
+    theme.muted("  ⎿  Freeform prompts auto-route (conversational/tiny/standard/complex); slash overrides.")
   );
   console.log(
     theme.muted("  ⎿  Large tool outputs are CCR-compressed; retrieve by cache_id.")
