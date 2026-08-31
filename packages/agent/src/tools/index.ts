@@ -8,6 +8,11 @@ import type { HarnessState } from "../harness/state";
 import { jailPath } from "../harness/path-jail";
 import { validatePreWrite } from "../harness/validate-pre";
 import { retrieveCached } from "../harness/ccr";
+import type { AgentWorkingState } from "../harness/working-state";
+import { recordWrite } from "../harness/working-state";
+import type { HarnessPerfMetrics } from "../harness/perf";
+import { markFirstEdit } from "../harness/perf";
+import type { SessionPolicy } from "../harness/session-policy";
 
 const MAX_READ = 200_000;
 const MAX_BASH_OUT = 80_000;
@@ -15,6 +20,9 @@ const MAX_BASH_OUT = 80_000;
 export interface ToolContext {
   projectDir: string;
   harness?: HarnessState;
+  workingState?: AgentWorkingState;
+  perf?: HarnessPerfMetrics;
+  sessionPolicy?: SessionPolicy;
 }
 
 export interface ToolResult {
@@ -23,6 +31,8 @@ export interface ToolResult {
   /** Set when a write/edit was blocked by the scanner or jail */
   blocked?: boolean;
   findings?: Finding[];
+  /** True when read served from post-edit working-state cache */
+  fromWriteCache?: boolean;
 }
 
 function resolveInProject(projectDir: string, filePath: string): { ok: true; path: string } | ToolResult {
@@ -43,28 +53,55 @@ function formatFindings(findings: Finding[]): string {
     .join("\n");
 }
 
-/** Scan content that is about to be written; return critical findings after policy. */
+/**
+ * Incremental write-time scan: proposed content only (+ temp file for Semgrep).
+ * Does not scan the whole project. Fail-closed on scanner errors.
+ */
 export function gateWrite(
   projectDir: string,
   filePath: string,
-  content: string
-): { blocked: boolean; findings: Finding[]; active: Finding[] } {
+  content: string,
+  opts: { perf?: HarnessPerfMetrics; sessionPolicy?: SessionPolicy } = {}
+): { blocked: boolean; findings: Finding[]; active: Finding[]; scannerError?: string } {
   const tmpDir = path.join(projectDir, ".spectre-cache", "write-gate");
   fs.mkdirSync(tmpDir, { recursive: true });
   const tmp = path.join(tmpDir, `gate-${Date.now()}-${path.basename(filePath)}`);
   fs.writeFileSync(tmp, content, "utf8");
+  const t0 = Date.now();
   try {
-    const results = scanFiles([tmp], defaultRulesDir());
+    let results;
+    try {
+      results = scanFiles([tmp], defaultRulesDir());
+    } catch (err: any) {
+      const msg = err?.message ?? String(err);
+      if (opts.perf) {
+        opts.perf.scannerRuns += 1;
+        opts.perf.incrementalScans += 1;
+        opts.perf.scannerLatencyMs += Date.now() - t0;
+      }
+      return {
+        blocked: true,
+        findings: [],
+        active: [],
+        scannerError: msg,
+      };
+    }
     const raw = results.flatMap((r) =>
       r.findings.map((f) => ({ ...f, file: filePath }))
     );
     const loader = new SpectreRulesLoader(projectDir);
     loader.load();
     const { active } = loader.applyToFindings(raw);
-    const blockOn = loader.get().blockOn ?? "critical";
+    const blockOn =
+      opts.sessionPolicy?.writePolicy.blockOn ?? loader.get().blockOn ?? "critical";
     const order = { critical: 0, warning: 1, info: 2 } as const;
     const blocked = active.some((f) => order[f.severity] <= order[blockOn]);
     const blocking = active.filter((f) => order[f.severity] <= order[blockOn]);
+    if (opts.perf) {
+      opts.perf.scannerRuns += 1;
+      opts.perf.incrementalScans += 1;
+      opts.perf.scannerLatencyMs += Date.now() - t0;
+    }
     return { blocked, findings: blocking, active };
   } finally {
     try {
@@ -136,9 +173,38 @@ function toolRetrieve(cacheId: string, ctx: ToolContext): ToolResult {
   };
 }
 
+function formatNumbered(text: string): string {
+  const lines = text.split("\n");
+  const numbered = lines
+    .slice(0, 2000)
+    .map((l, i) => `${String(i + 1).padStart(6, " ")}|${l}`)
+    .join("\n");
+  const truncated = lines.length > 2000 ? `\n… truncated ${lines.length - 2000} more lines` : "";
+  return numbered + truncated;
+}
+
 function toolRead(filePath: string, ctx: ToolContext): ToolResult {
   const resolved = resolveInProject(ctx.projectDir, filePath);
   if (!("path" in resolved)) return resolved;
+
+  const rel = path.relative(ctx.projectDir, resolved.path).replace(/\\/g, "/") || path.basename(resolved.path);
+  if (ctx.perf) ctx.perf.fileReads += 1;
+  if (ctx.workingState) ctx.workingState.fileReads += 1;
+
+  // Avoid redundant disk reads when this session already knows the content
+  // from a successful write/edit.
+  const known = ctx.workingState?.knownFileContents.get(rel);
+  if (known !== undefined) {
+    if (ctx.perf) ctx.perf.duplicateReads += 1;
+    if (ctx.workingState) ctx.workingState.duplicateReads += 1;
+    return {
+      ok: true,
+      fromWriteCache: true,
+      output:
+        `(session write-cache — no disk re-read)\n` + formatNumbered(known),
+    };
+  }
+
   if (!fs.existsSync(resolved.path)) {
     return { ok: false, output: `File not found: ${filePath}` };
   }
@@ -148,13 +214,7 @@ function toolRead(filePath: string, ctx: ToolContext): ToolResult {
     return { ok: false, output: `File too large (${stat.size} bytes). Read a smaller file.` };
   }
   const text = fs.readFileSync(resolved.path, "utf8");
-  const lines = text.split("\n");
-  const numbered = lines
-    .slice(0, 2000)
-    .map((l, i) => `${String(i + 1).padStart(6, " ")}|${l}`)
-    .join("\n");
-  const truncated = lines.length > 2000 ? `\n… truncated ${lines.length - 2000} more lines` : "";
-  return { ok: true, output: numbered + truncated };
+  return { ok: true, output: formatNumbered(text) };
 }
 
 function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolResult {
@@ -164,13 +224,43 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
   const resolved = resolveInProject(ctx.projectDir, filePath);
   if (!("path" in resolved)) return resolved;
 
-  const gate = gateWrite(ctx.projectDir, filePath, content);
+  const gate = gateWrite(ctx.projectDir, filePath, content, {
+    perf: ctx.perf,
+    sessionPolicy: ctx.sessionPolicy,
+  });
+  const rel =
+    path.relative(ctx.projectDir, resolved.path).replace(/\\/g, "/") ||
+    path.basename(resolved.path);
+
+  if (gate.scannerError) {
+    if (ctx.workingState) {
+      recordWrite(ctx.workingState, rel, content, true);
+    }
+    return {
+      ok: false,
+      blocked: true,
+      findings: [],
+      output:
+        `BLOCKED: write scanner unavailable (fail-closed).\n` +
+        `WRITE BLOCKED — scanner error: ${gate.scannerError}\n` +
+        `Do NOT claim the file was written.`,
+    };
+  }
+
   if (gate.blocked) {
+    if (ctx.workingState) {
+      recordWrite(ctx.workingState, rel, content, true, gate.findings);
+    }
+    const top = gate.findings[0];
+    const compact = top
+      ? `BLOCKED: critical ${top.rule} finding`
+      : `BLOCKED: security finding at/above block threshold`;
     return {
       ok: false,
       blocked: true,
       findings: gate.findings,
       output:
+        `${compact}\n` +
         `WRITE BLOCKED by Spectre security scan (${gate.findings.length} finding(s) at/above block threshold).\n` +
         `Do NOT claim the file was written. Fix the issues and try again.\n` +
         formatFindings(gate.findings),
@@ -178,6 +268,10 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
   }
   fs.mkdirSync(path.dirname(resolved.path), { recursive: true });
   fs.writeFileSync(resolved.path, content, "utf8");
+  if (ctx.perf) markFirstEdit(ctx.perf);
+  if (ctx.workingState) {
+    recordWrite(ctx.workingState, rel, content, false, gate.active);
+  }
   const warn =
     gate.active.length > 0
       ? `\nNote: ${gate.active.length} non-blocking finding(s):\n${formatFindings(gate.active)}`
@@ -212,19 +306,53 @@ function toolEdit(
     };
   }
   const next = original.replace(oldStr, newStr);
-  const gate = gateWrite(ctx.projectDir, filePath, next);
+  const gate = gateWrite(ctx.projectDir, filePath, next, {
+    perf: ctx.perf,
+    sessionPolicy: ctx.sessionPolicy,
+  });
+  const rel =
+    path.relative(ctx.projectDir, resolved.path).replace(/\\/g, "/") ||
+    path.basename(resolved.path);
+
+  if (gate.scannerError) {
+    if (ctx.workingState) {
+      recordWrite(ctx.workingState, rel, next, true);
+    }
+    return {
+      ok: false,
+      blocked: true,
+      findings: [],
+      output:
+        `BLOCKED: write scanner unavailable (fail-closed).\n` +
+        `EDIT BLOCKED — scanner error: ${gate.scannerError}\n` +
+        `File was NOT modified.`,
+    };
+  }
+
   if (gate.blocked) {
+    if (ctx.workingState) {
+      recordWrite(ctx.workingState, rel, next, true, gate.findings);
+    }
+    const top = gate.findings[0];
+    const compact = top
+      ? `BLOCKED: critical ${top.rule} finding`
+      : `BLOCKED: security finding at/above block threshold`;
     return {
       ok: false,
       blocked: true,
       findings: gate.findings,
       output:
+        `${compact}\n` +
         `EDIT BLOCKED by Spectre security scan (${gate.findings.length} finding(s)).\n` +
         `File was NOT modified. Fix the issues and try again.\n` +
         formatFindings(gate.findings),
     };
   }
   fs.writeFileSync(resolved.path, next, "utf8");
+  if (ctx.perf) markFirstEdit(ctx.perf);
+  if (ctx.workingState) {
+    recordWrite(ctx.workingState, rel, next, false, gate.active);
+  }
   return { ok: true, output: `Edited ${filePath}.` };
 }
 

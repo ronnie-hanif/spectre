@@ -15,7 +15,13 @@ export interface CompressResult {
   originalBytes: number;
   compressedBytes: number;
   savingsRatio: number;
+  /** Which lazy tier was used */
+  tier: "direct" | "truncate" | "ccr";
 }
+
+/** Lazy CCR tiers (bytes) — avoid full cache machinery for small outputs. */
+export const CCR_DIRECT_MAX = 8 * 1024;
+export const CCR_TRUNCATE_MAX = 40 * 1024;
 
 const DEFAULT_BUDGET = 6_000; // chars ~ soft budget for model-bound tool output
 const GREP_MAX_HITS = 40;
@@ -26,7 +32,11 @@ const LOG_TAIL = 80;
 
 /**
  * Content-aware compression for tool outputs (Headroom-inspired CCR).
- * Originals live under runDir/tool-cache/<id>.txt when compressed.
+ *
+ * Lazy tiers:
+ *   < 8 KB  → direct context (no compression / cache)
+ *   8–40 KB → intelligent truncation/summarization without cache_id
+ *   > 40 KB → CCR compression + cache_id under runDir/tool-cache/
  */
 export function compressToolOutput(
   tool: ToolName,
@@ -47,9 +57,19 @@ export function compressToolOutput(
     output.includes("VALIDATE_PRE") ||
     output.includes("PATH JAIL") ||
     output.includes("HARNESS BLOCKED") ||
-    output.includes("Permission denied")
+    output.includes("Permission denied") ||
+    output.includes("BLOCKED:")
   ) {
-    return passthrough(output, "passthrough", originalBytes);
+    return passthrough(output, "passthrough", originalBytes, "direct");
+  }
+
+  if (tool === "write" || tool === "edit" || tool === "retrieve") {
+    return passthrough(output, "passthrough", originalBytes, "direct");
+  }
+
+  // Tier 1: small outputs stay verbatim
+  if (originalBytes < CCR_DIRECT_MAX) {
+    return passthrough(output, "passthrough", originalBytes, "direct");
   }
 
   let kind: CompressKind = "text";
@@ -70,8 +90,6 @@ export function compressToolOutput(
   } else if (tool === "glob") {
     kind = "text";
     compressed = compressLines(output, 120, budget);
-  } else if (tool === "write" || tool === "edit" || tool === "retrieve") {
-    return passthrough(output, "passthrough", originalBytes);
   } else if (looksLikeJson(output)) {
     kind = "json";
     compressed = compressJson(output, budget);
@@ -79,12 +97,10 @@ export function compressToolOutput(
     compressed = compressText(output, budget);
   }
 
-  // Keep structural compression (e.g. grep hit caps) even under the soft budget.
-  // Only skip when compression barely helped AND content already fits.
   let body = compressed;
   if (body.length >= output.length * 0.95) {
     if (output.length <= budget) {
-      return passthrough(output, kind, originalBytes);
+      return passthrough(output, kind, originalBytes, "direct");
     }
     body = truncateHard(output, budget);
   }
@@ -93,7 +109,8 @@ export function compressToolOutput(
   const savingsRatio =
     originalBytes === 0 ? 0 : 1 - compressedBytes / originalBytes;
 
-  if (!opts.runDir || compressedBytes >= originalBytes) {
+  // Tier 2: mid-size — truncate/summarize without cache machinery
+  if (originalBytes <= CCR_TRUNCATE_MAX || !opts.runDir || compressedBytes >= originalBytes) {
     return {
       compressed: body,
       cached: false,
@@ -101,9 +118,11 @@ export function compressToolOutput(
       originalBytes,
       compressedBytes,
       savingsRatio: Math.max(0, savingsRatio),
+      tier: "truncate",
     };
   }
 
+  // Tier 3: large — CCR cache + retrieve footer
   const cacheId = storeOriginal(opts.runDir, output, opts.toolCallId);
   const footer =
     `\n\n[CCR: compressed ${originalBytes}→${compressedBytes} bytes` +
@@ -118,6 +137,7 @@ export function compressToolOutput(
     originalBytes,
     compressedBytes,
     savingsRatio,
+    tier: "ccr",
   };
 }
 
@@ -152,7 +172,6 @@ function storeOriginal(runDir: string, original: string, toolCallId?: string): s
     ? `${id}-${crypto.randomBytes(3).toString("hex")}`
     : id;
   fs.writeFileSync(path.join(dir, `${unique}.txt`), original, "utf8");
-  // index line
   fs.appendFileSync(
     path.join(dir, "index.jsonl"),
     JSON.stringify({
@@ -167,7 +186,8 @@ function storeOriginal(runDir: string, original: string, toolCallId?: string): s
 function passthrough(
   output: string,
   kind: CompressKind,
-  originalBytes: number
+  originalBytes: number,
+  tier: CompressResult["tier"]
 ): CompressResult {
   return {
     compressed: output,
@@ -176,12 +196,12 @@ function passthrough(
     originalBytes,
     compressedBytes: originalBytes,
     savingsRatio: 0,
+    tier,
   };
 }
 
 function compressLog(output: string, budget: number): string {
   const lines = output.split("\n");
-  // Compress noisy logs by line count even when under the soft char budget
   if (
     lines.length <= LOG_HEAD + LOG_TAIL &&
     Buffer.byteLength(output, "utf8") <= budget
@@ -217,7 +237,9 @@ function compressGrep(output: string, budget: number): string {
     if (arr.length < 5) arr.push(rest);
     byFile.set(file, arr);
   }
-  const parts: string[] = [`${lines.length} hits across ${byFile.size} files (showing ≤5/file, ≤${GREP_MAX_HITS} files):`];
+  const parts: string[] = [
+    `${lines.length} hits across ${byFile.size} files (showing ≤5/file, ≤${GREP_MAX_HITS} files):`,
+  ];
   let n = 0;
   for (const [file, hits] of byFile) {
     if (n >= GREP_MAX_HITS) {
@@ -248,7 +270,6 @@ function compressRead(output: string, budget: number): string {
 }
 
 function compressScan(output: string, budget: number): string {
-  // Keep summary line + critical/warning findings; trim long fix text
   const lines = output.split("\n");
   if (lines.length === 0) return output;
   const out: string[] = [lines[0]];
@@ -267,7 +288,6 @@ function compressJson(output: string, budget: number): string {
     const parsed = JSON.parse(output);
     const compact = JSON.stringify(parsed, null, 0);
     if (Buffer.byteLength(compact, "utf8") <= budget) return compact;
-    // Array of objects: keep first N keys sample
     if (Array.isArray(parsed)) {
       const sample = parsed.slice(0, 20);
       const body = JSON.stringify(sample, null, 2);
@@ -297,7 +317,6 @@ function compressLines(output: string, maxLines: number, budget: number): string
 
 function truncateHard(s: string, budget: number): string {
   if (Buffer.byteLength(s, "utf8") <= budget) return s;
-  // Walk back to stay under budget in bytes
   let end = Math.min(s.length, budget);
   while (end > 0 && Buffer.byteLength(s.slice(0, end), "utf8") > budget) end--;
   return s.slice(0, end) + "\n… [truncated]";

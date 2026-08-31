@@ -23,18 +23,32 @@ import { TOOL_DEFINITIONS } from "./tools/definitions";
 import { runTool } from "./tools";
 import { buildSystemPrompt } from "./system";
 import {
+  beginAdaptiveWorkflow,
+  classifyTaskComplexity,
+  compileSessionPolicy,
   compressToolOutput,
   compactInPlace,
   createHarnessState,
+  createPerfMetrics,
+  createWorkingState,
+  describeComplexity,
   describeHarness,
   ensureSpecDir,
+  formatPerfReport,
   formatVerifyForPrompt,
+  formatWorkingStateDelta,
   listRuns,
   normalizeScopeGlob,
+  planVerification,
+  refreshBranchPolicy,
   RunLedger,
+  runPlannedVerify,
   runVerify,
   slugify,
+  type HarnessPerfMetrics,
   type HarnessState,
+  type SessionPolicy,
+  type AgentWorkingState,
 } from "./harness";
 import {
   askPermission,
@@ -102,6 +116,16 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
         ? ("balanced" as PermissionPreset)
         : await pickPermissionPreset(rl));
     const permissions = new PermissionManager(preset);
+    const sessionPolicy = compileSessionPolicy({
+      projectDir,
+      preset,
+      workflowId: harness.workflowId,
+      allowMainWrites: harness.allowMainWrites,
+      scopeGlobs: harness.scopeGlobs,
+      policyVersion: harness.policyVersion,
+    });
+    const workingState = createWorkingState(harness.phase);
+    const perf = createPerfMetrics();
 
     let provider = opts.provider ?? firstConnectedProvider();
     if (!provider) {
@@ -133,6 +157,9 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           harness,
           projectDir,
           messages,
+          sessionPolicy,
+          workingState,
+          perf,
           getProvider: () => provider!,
           setProvider: (p) => {
             provider = p;
@@ -159,6 +186,9 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
               projectDir,
               permissions,
               harness,
+              sessionPolicy,
+              workingState,
+              perf,
               cost,
             });
           } catch (err: any) {
@@ -170,7 +200,33 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
         continue;
       }
 
-      messages.push({ role: "user", content: input });
+      // Adaptive task routing for freeform prompts (slash commands remain overrides)
+      let userContent = input;
+      if (harness.phase === "chat") {
+        const complexity = classifyTaskComplexity(input);
+        workingState.complexity = complexity;
+        const transition = beginAdaptiveWorkflow(
+          projectDir,
+          harness,
+          complexity,
+          input
+        );
+        workingState.currentPhase = harness.phase;
+        sessionPolicy.scope = harness.scopeGlobs;
+        sessionPolicy.branchPolicy.allowMainWrites = harness.allowMainWrites;
+        printMuted(`  routing: ${describeComplexity(complexity)}`);
+        if (transition.note) printMuted(`  ${transition.note}`);
+        console.log();
+        userContent = transition.prompt ?? input;
+        harness.ledger?.record({
+          kind: "session",
+          decision: "ok",
+          reason: `route:${complexity}`,
+          note: transition.note.slice(0, 160),
+        });
+      }
+
+      messages.push({ role: "user", content: userContent });
 
       try {
         await agentTurn({
@@ -182,6 +238,9 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           projectDir,
           permissions,
           harness,
+          sessionPolicy,
+          workingState,
+          perf,
           cost,
         });
       } catch (err: any) {
@@ -205,9 +264,13 @@ async function agentTurn(ctx: {
   projectDir: string;
   permissions: PermissionManager;
   harness: HarnessState;
+  sessionPolicy: SessionPolicy;
+  workingState: AgentWorkingState;
+  perf: HarnessPerfMetrics;
   cost: SessionCost;
 }): Promise<void> {
   process.stdout.write(spectrePromptText());
+  ctx.perf.modelTurns += 1;
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     // Deterministic compaction (no model call): fold oldest turns once the
@@ -275,6 +338,9 @@ async function executeToolCall(
     projectDir: string;
     permissions: PermissionManager;
     harness: HarnessState;
+    sessionPolicy: SessionPolicy;
+    workingState: AgentWorkingState;
+    perf: HarnessPerfMetrics;
   },
   tc: ToolCall
 ): Promise<void> {
@@ -282,6 +348,7 @@ async function executeToolCall(
   const detail = toolDetail(name, tc.arguments);
   const decision = ctx.permissions.decide(name, detail);
   const effect = decision.effect;
+  ctx.perf.toolCalls += 1;
 
   if (effect === "deny") {
     printToolDenied(
@@ -305,12 +372,13 @@ async function executeToolCall(
   }
 
   if (effect === "ask") {
+    ctx.perf.permissionPrompts += 1;
     ctx.harness.ledger?.record({
       kind: "permission",
       tool: name,
       detail,
       decision: "ask",
-      reason: decision.riskLabel ?? decision.reason,
+      reason: decision.riskLabel ?? decision.changeRisk ?? decision.reason,
     });
     const choice = await askPermission(ctx.rl, name, detail, {
       riskLabel: decision.riskLabel,
@@ -348,9 +416,12 @@ async function executeToolCall(
   const result = runTool(name, tc.arguments, {
     projectDir: ctx.projectDir,
     harness: ctx.harness,
+    workingState: ctx.workingState,
+    perf: ctx.perf,
+    sessionPolicy: ctx.sessionPolicy,
   });
 
-  // CCR: compress model-bound tool output; keep original in run tool-cache
+  // CCR: lazy tiers — small outputs stay direct; large get cache_id
   let modelContent = result.output;
   let ccrNote: string | undefined;
   if (!result.blocked && name !== "retrieve") {
@@ -359,6 +430,8 @@ async function executeToolCall(
       toolCallId: tc.id,
     });
     modelContent = ccr.compressed;
+    ctx.perf.toolOutputBytes += ccr.originalBytes;
+    ctx.perf.contextBytesAfterCompression += ccr.compressedBytes;
     if (ccr.cached && ccr.savingsRatio > 0.05) {
       printCcrNote(
         Math.round(ccr.savingsRatio * 100),
@@ -367,6 +440,13 @@ async function executeToolCall(
       );
       ccrNote = `${ccr.kind} ${ccr.originalBytes}→${ccr.compressedBytes} id=${ccr.cacheId}`;
     }
+  }
+
+  // Compact working-state delta after writes/edits
+  if ((name === "write" || name === "edit") && !result.blocked) {
+    ctx.workingState.currentPhase = ctx.harness.phase;
+    modelContent +=
+      "\n\n---\nworking-state\n" + formatWorkingStateDelta(ctx.workingState);
   }
 
   if (result.blocked) {
@@ -434,6 +514,9 @@ async function handleSlash(
     harness: HarnessState;
     projectDir: string;
     messages: ChatMessage[];
+    sessionPolicy: SessionPolicy;
+    workingState: AgentWorkingState;
+    perf: HarnessPerfMetrics;
     getProvider: () => ProviderId;
     setProvider: (p: ProviderId) => void;
     getModel: () => string;
@@ -441,7 +524,9 @@ async function handleSlash(
     cost: SessionCost;
   }
 ): Promise<"exit" | { prompt?: string } | void> {
-  const [cmd, ...rest] = input.slice(1).trim().split(/\s+/);
+  const parts = input.slice(1).trim().split(/\s+/);
+  const cmd = parts[0] ?? "";
+  const rest = parts.slice(1);
   const arg = rest.join(" ").trim();
 
   switch (cmd.toLowerCase()) {
@@ -462,11 +547,19 @@ async function handleSlash(
       ]);
       return;
     }
+    case "perf": {
+      printSection("Harness perf (local)", formatPerfReport(ctx.perf));
+      return;
+    }
     case "harness":
     case "phase": {
       printSection("Harness", [
         ["state", describeHarness(ctx.harness)],
-        ["flow", "/research → /plan → annotate → /approve → /implement → /finish"],
+        ["complexity", ctx.workingState.complexity ?? "n/a"],
+        [
+          "flow",
+          "adaptive routing · slash overrides: /research → /plan → /approve → /implement → /finish",
+        ],
         ["tip", "/chat returns to freeform (product writes allowed)"],
       ]);
       return;
@@ -477,6 +570,7 @@ async function handleSlash(
       ctx.harness.planApproved = false;
       ctx.harness.ledger?.setPhase("chat");
       ctx.harness.ledger?.record({ kind: "phase", decision: "ok", reason: "chat" });
+      ctx.workingState.currentPhase = "chat";
       printPhase("phase → chat (freeform; still security-gated)");
       return;
     }
@@ -491,6 +585,7 @@ async function handleSlash(
       }
       const id = slugify(arg);
       ctx.harness.workflowId = id;
+      ctx.sessionPolicy.workflowId = id;
       ctx.harness.ledger?.setWorkflowId(id);
       printPhase(`workflow → ${id}`);
       return;
@@ -498,23 +593,27 @@ async function handleSlash(
     case "scope": {
       if (!arg || arg === "clear") {
         ctx.harness.scopeGlobs = [];
+        ctx.sessionPolicy.scope = [];
         printMuted("scope cleared (all paths allowed by other gates)");
         console.log();
         return;
       }
-      const parts = arg.split(/\s+/).map(normalizeScopeGlob);
-      ctx.harness.scopeGlobs = parts;
-      printPhase(`scope → ${parts.join(", ")}`);
+      const globs = arg.split(/\s+/).map(normalizeScopeGlob);
+      ctx.harness.scopeGlobs = globs;
+      ctx.sessionPolicy.scope = globs;
+      printPhase(`scope → ${globs.join(", ")}`);
       ctx.harness.ledger?.record({
         kind: "session",
         decision: "ok",
         reason: "scope_set",
-        note: parts.join(","),
+        note: globs.join(","),
       });
       return;
     }
     case "allow-main": {
       ctx.harness.allowMainWrites = true;
+      ctx.sessionPolicy.branchPolicy.allowMainWrites = true;
+      refreshBranchPolicy(ctx.sessionPolicy);
       printPhase(
         "allow-main ON — product writes permitted on main/master this session",
         "warn"
@@ -550,11 +649,14 @@ async function handleSlash(
       const title = arg || "research";
       ctx.harness.specDir = ensureSpecDir(ctx.projectDir, title);
       ctx.harness.workflowId = slugify(title);
+      ctx.sessionPolicy.workflowId = ctx.harness.workflowId;
       ctx.harness.ledger?.setWorkflowId(ctx.harness.workflowId);
       ctx.harness.phase = "research";
       ctx.harness.planApproved = false;
       ctx.harness.activeSkill = "spectre-research";
       ctx.harness.ledger?.setPhase("research");
+      ctx.workingState.currentPhase = "research";
+      ctx.workingState.complexity = "complex";
       printPhase(
         `phase → research  ·  workflow=${ctx.harness.workflowId}  ·  ${ctx.harness.specDir}`
       );
@@ -572,6 +674,7 @@ async function handleSlash(
       ctx.harness.phase = "plan";
       ctx.harness.planApproved = false;
       ctx.harness.activeSkill = "spectre-plan";
+      ctx.workingState.currentPhase = "plan";
       printPhase(`phase → plan  ·  ${ctx.harness.specDir}`);
       return {
         prompt: arg
@@ -587,6 +690,7 @@ async function handleSlash(
       ctx.harness.phase = "approved";
       ctx.harness.planApproved = true;
       ctx.harness.activeSkill = "spectre-orchestrator";
+      ctx.workingState.currentPhase = "approved";
       printPhase("plan approved — say /implement when ready to execute");
       return;
     }
@@ -601,6 +705,7 @@ async function handleSlash(
       }
       ctx.harness.phase = "implement";
       ctx.harness.activeSkill = "spectre-implement";
+      ctx.workingState.currentPhase = "implement";
       printPhase("phase → implement");
       return {
         prompt:
@@ -614,14 +719,28 @@ async function handleSlash(
       };
     }
     case "finish": {
+      const full = rest.includes("--full") || /\b--full\b/.test(arg);
       ctx.harness.phase = "finish";
       ctx.harness.activeSkill = "spectre-finish";
       ctx.harness.ledger?.setPhase("finish");
+      ctx.workingState.currentPhase = "finish";
       console.log();
-      printMuted("running verify gate (scan + typecheck)…");
-      const evidence = runVerify(ctx.projectDir, {});
+      const plan = planVerification(ctx.workingState.changedFiles, { full });
+      printMuted(
+        full
+          ? "running verify gate — full (scan + typecheck)…"
+          : `running verify gate — ${plan.reason}…`
+      );
+      const t0 = Date.now();
+      const evidence = full
+        ? runVerify(ctx.projectDir, {})
+        : runPlannedVerify(ctx.projectDir, plan);
+      ctx.perf.verificationTimeMs += Date.now() - t0;
+      if (plan.mode === "full" || full) ctx.perf.fullScans += 1;
+      else ctx.perf.incrementalScans += 1;
       ctx.harness.lastVerify = evidence;
       ctx.harness.ledger?.recordVerify(evidence);
+      ctx.workingState.verificationStatus = evidence.ok ? "pass" : "fail";
       if (evidence.ok) {
         printOk("verify PASS");
         console.log();
@@ -650,6 +769,7 @@ async function handleSlash(
     case "permission": {
       if (arg === "cautious" || arg === "balanced" || arg === "autopilot") {
         ctx.permissions.setPreset(arg);
+        ctx.sessionPolicy.preset = arg;
         printPhase(`preset → ${arg}`);
         return;
       }
@@ -717,6 +837,8 @@ async function handleSlash(
         ["model", ctx.getModel()],
         ["preset", ctx.permissions.preset],
         ["harness", describeHarness(ctx.harness)],
+        ["complexity", ctx.workingState.complexity ?? "n/a"],
+        ["changed", String(ctx.workingState.changedFiles.length)],
         ["run", ctx.harness.runId],
         ["auth", auth.map((a) => a.provider).join(", ") || "(none stored)"],
       ]);
