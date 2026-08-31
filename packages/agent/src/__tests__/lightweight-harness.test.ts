@@ -47,6 +47,26 @@ describe("task routing", () => {
     expect(classifyTaskComplexity("format this file")).toBe("tiny");
   });
 
+  it("classifies conversational / meta questions", () => {
+    expect(classifyTaskComplexity("what model are you using?")).toBe(
+      "conversational"
+    );
+    expect(classifyTaskComplexity("who are you?")).toBe("conversational");
+    expect(classifyTaskComplexity("thanks")).toBe("conversational");
+    expect(classifyTaskComplexity("How do we make the back and forth more natural?")).toBe(
+      "conversational"
+    );
+  });
+
+  it("keeps work questions out of conversational", () => {
+    expect(
+      classifyTaskComplexity("how do we implement auth for the admin API?")
+    ).toBe("complex");
+    expect(
+      classifyTaskComplexity("can you fix the null handling in users.ts?")
+    ).toBe("standard");
+  });
+
   it("classifies complex/high-risk tasks", () => {
     expect(classifyTaskComplexity("change the authorization model")).toBe("complex");
     expect(classifyTaskComplexity("add oauth login")).toBe("complex");
@@ -69,6 +89,17 @@ describe("adaptive workflow", () => {
     expect(t.planApproved).toBe(true);
     expect(harness.planApproved).toBe(true);
     expect(phaseAllowsProductWrite(harness)).toBe(true);
+  });
+
+  it("conversational turns pass through without routing scaffolding", () => {
+    const dir = tmpProject();
+    const harness = createHarnessState();
+    const q = "what model are you using?";
+    const t = beginAdaptiveWorkflow(dir, harness, "conversational", q);
+    expect(t.phase).toBe("chat");
+    expect(t.note).toBe("");
+    expect(t.prompt).toBe(q);
+    expect(t.prompt).not.toMatch(/Spectre routing/);
   });
 
   it("standard task advances into implementation-capable chat", () => {

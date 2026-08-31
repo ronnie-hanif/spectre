@@ -41,11 +41,22 @@ export function beginAdaptiveWorkflow(
     };
   }
 
-  // tiny + standard: stay in freeform chat (writes allowed, still scanned)
+  // conversational / tiny / standard: stay in freeform chat (writes allowed, still scanned)
   harness.phase = "chat";
-  harness.planApproved = true; // no formal approve gate for tiny/standard
+  harness.planApproved = true; // no formal approve gate for tiny/standard/conversational
   harness.activeSkill = "spectre-orchestrator";
   harness.ledger?.setPhase("chat");
+
+  if (complexity === "conversational") {
+    return {
+      phase: "chat",
+      activeSkill: "spectre-orchestrator",
+      planApproved: true,
+      note: "",
+      // Pass through unchanged — no plan/implement scaffolding on Q&A
+      prompt: userText,
+    };
+  }
 
   if (complexity === "tiny") {
     return {

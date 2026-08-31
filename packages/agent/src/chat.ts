@@ -180,7 +180,11 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
             await agentTurn({
               rl,
               messages,
-              system: buildSystemPrompt(projectDir, harness),
+              system: buildSystemPrompt(projectDir, harness, {
+                model,
+                provider: provider!,
+                preset: permissions.preset,
+              }),
               model,
               provider: provider!,
               projectDir,
@@ -214,15 +218,18 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
         workingState.currentPhase = harness.phase;
         sessionPolicy.scope = harness.scopeGlobs;
         sessionPolicy.branchPolicy.allowMainWrites = harness.allowMainWrites;
-        printMuted(`  routing: ${describeComplexity(complexity)}`);
-        if (transition.note) printMuted(`  ${transition.note}`);
-        console.log();
+        // Conversational turns stay quiet — no routing banner / plan theater
+        if (complexity !== "conversational") {
+          printMuted(`  routing: ${describeComplexity(complexity)}`);
+          if (transition.note) printMuted(`  ${transition.note}`);
+          console.log();
+        }
         userContent = transition.prompt ?? input;
         harness.ledger?.record({
           kind: "session",
           decision: "ok",
           reason: `route:${complexity}`,
-          note: transition.note.slice(0, 160),
+          note: (transition.note || complexity).slice(0, 160),
         });
       }
 
@@ -232,7 +239,11 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
         await agentTurn({
           rl,
           messages,
-          system: buildSystemPrompt(projectDir, harness),
+          system: buildSystemPrompt(projectDir, harness, {
+            model,
+            provider: provider!,
+            preset: permissions.preset,
+          }),
           model,
           provider: provider!,
           projectDir,
