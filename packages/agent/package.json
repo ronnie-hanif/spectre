@@ -1,12 +1,17 @@
 {
   "name": "@spectre-agent/agent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Spectre coding agent (chat loop, harness, tools)",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist", "skills"],
-  "publishConfig": { "access": "public" },
+  "files": [
+    "dist",
+    "skills"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vercel-it/spectre.git",

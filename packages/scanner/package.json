@@ -1,12 +1,17 @@
 {
   "name": "@spectre-agent/scanner",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Spectre security scanner (Semgrep rules + secret detection)",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist", "rules"],
-  "publishConfig": { "access": "public" },
+  "files": [
+    "dist",
+    "rules"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vercel-it/spectre.git",

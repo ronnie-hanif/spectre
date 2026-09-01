@@ -1,18 +1,28 @@
 {
   "name": "@spectre-agent/pr-bot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "GitHub Action workflow templates for Spectre PR review",
   "license": "MIT",
   "main": "./dist/index.js",
-  "files": ["dist", "spectre-review.yml", "README.md"],
-  "publishConfig": { "access": "public" },
+  "files": [
+    "dist",
+    "spectre-review.yml",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vercel-it/spectre.git",
     "directory": "packages/pr-bot"
   },
-  "scripts": { "test": "vitest run" },
-  "dependencies": { "@spectre-agent/shared": "workspace:*" },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@spectre-agent/shared": "workspace:*"
+  },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "typescript": "^5.4.0",
