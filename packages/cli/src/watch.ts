@@ -1,8 +1,8 @@
 import * as path from "path";
 import chalk from "chalk";
-import type { Finding, ScanResult, Severity } from "@spectre/shared";
-import { ScannerDaemon, defaultRulesDir } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import type { Finding, ScanResult, Severity } from "@spectre-agent/shared";
+import { ScannerDaemon, defaultRulesDir } from "@spectre-agent/scanner";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
 
 // ─── spectre watch [path] ─────────────────────────────────────────────────────
 // Spec §6.6: the "launch Spectre and start working" session. Scans the

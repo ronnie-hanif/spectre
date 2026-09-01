@@ -1,6 +1,6 @@
 import { spawnSync } from "child_process";
-import type { PermissionPreset, Severity } from "@spectre/shared";
-import { SpectreRulesLoader } from "@spectre/rules";
+import type { PermissionPreset, Severity } from "@spectre-agent/shared";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
 import { isProtectedBranch } from "./validate-pre";
 import { POLICY_VERSION } from "./policy";
 import type { BashRiskLabel } from "./bash-policy";

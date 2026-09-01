@@ -31,7 +31,7 @@ jobs:
       - name: Install Semgrep
         run: pip install semgrep --break-system-packages
 
-      # Build Spectre from source until @spectre/cli is published to npm.
+      # Build Spectre from source until @spectre-agent/cli is published to npm.
       # Inside vercel-it/spectre itself, the PR checkout IS the source.
       - name: Use PR checkout as Spectre source
         if: github.repository == 'vercel-it/spectre'
@@ -51,7 +51,7 @@ jobs:
         working-directory: spectre-src
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter @spectre/cli... build
+          pnpm --filter @spectre-agent/cli... build
 
       - name: Get changed files
         id: changed

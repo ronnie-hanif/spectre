@@ -1,9 +1,17 @@
 {
-  "name": "@spectre/deploy-gate",
+  "name": "@spectre-agent/deploy-gate",
   "version": "0.1.0",
+  "description": "Pre-deploy security scorecard for Spectre",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vercel-it/spectre.git",
+    "directory": "packages/deploy-gate"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { maybeCompact, compactInPlace } from "../harness/compact";
-import type { ChatMessage } from "@spectre/shared";
+import type { ChatMessage } from "@spectre-agent/shared";
 
 function bigTurn(i: number): ChatMessage[] {
   return [

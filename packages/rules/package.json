@@ -1,17 +1,26 @@
 {
-  "name": "@spectre/rules",
+  "name": "@spectre-agent/rules",
   "version": "0.1.0",
+  "description": "Spectre rules loader (.spectrerules)",
   "license": "MIT",
   "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vercel-it/spectre.git",
+    "directory": "packages/rules"
+  },
   "scripts": { "build": "tsc", "test": "vitest run" },
   "dependencies": {
-    "@spectre/shared": "workspace:*",
-    "js-yaml":         "^4.1.0"
+    "@spectre-agent/shared": "workspace:*",
+    "js-yaml": "^4.1.0"
   },
   "devDependencies": {
-    "@types/node":    "^20.0.0",
+    "@types/node": "^20.0.0",
     "@types/js-yaml": "^4.0.0",
-    "typescript":     "^5.4.0",
-    "vitest":         "^1.6.0"
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
   }
 }

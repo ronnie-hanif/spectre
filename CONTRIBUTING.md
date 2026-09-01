@@ -22,7 +22,7 @@ pnpm sandbox:build
 pnpm test
 
 # Run a single package
-pnpm --filter @spectre/scanner test
+pnpm --filter @spectre-agent/scanner test
 ```
 
 ## Project structure
@@ -96,10 +96,23 @@ docs: update architecture diagram
 
 ## Release process
 
+Packages publish to npm under **`@spectre-agent`**. User install:
+
+```bash
+npm install -g @spectre-agent/cli
+```
+
 Releases are managed with [Changesets](https://github.com/changesets/changesets). If your PR changes user-facing behavior, add a changeset:
 
 ```bash
 pnpm changeset
+```
+
+Maintainers, after merging version bumps:
+
+```bash
+pnpm build
+pnpm changeset publish   # npm login + @spectre-agent org access required
 ```
 
 ## Code of conduct

@@ -1,12 +1,12 @@
 {
-  "name": "@spectre/host-proxy",
+  "name": "@spectre-agent/host-proxy",
   "version": "0.1.0",
   "license": "MIT",
   "main": "./dist/proxy-v2.js",
   "scripts": { "build": "tsc", "test": "vitest run" },
   "dependencies": {
-    "@spectre/shared": "workspace:*",
-    "@spectre/tui":    "workspace:*",
+    "@spectre-agent/shared": "workspace:*",
+    "@spectre-agent/tui":    "workspace:*",
     "chalk":           "^5.3.0",
     "ora":             "^8.0.0"
   },

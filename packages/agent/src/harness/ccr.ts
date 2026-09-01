@@ -1,7 +1,7 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import type { ToolName } from "@spectre/shared";
+import type { ToolName } from "@spectre-agent/shared";
 
 export type CompressKind = "log" | "grep" | "read" | "scan" | "json" | "text" | "passthrough";
 

@@ -6,7 +6,7 @@ import type {
   ProviderId,
   ToolCall,
   ToolName,
-} from "@spectre/shared";
+} from "@spectre-agent/shared";
 import {
   complete,
   defaultModelFor,
@@ -17,7 +17,7 @@ import {
   resolveAuth,
   saveAuth,
   MODEL_CATALOG,
-} from "@spectre/providers";
+} from "@spectre-agent/providers";
 import { PermissionManager, PRESET_LABELS } from "./permissions";
 import { TOOL_DEFINITIONS } from "./tools/definitions";
 import { runTool } from "./tools";

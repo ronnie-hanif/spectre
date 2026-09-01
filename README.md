@@ -31,7 +31,7 @@ sh packages/scanner/eval/run-eval.sh
 
 > **Status (pre-release):** agent chat, harness, write gate, verify-first
 > controls, CCR, and terminal UI are on this branch. Plugin path (`guard`, MCP,
-> OpenCode) remains supported. npm publish pending.
+> OpenCode) remains supported. npm org: `@spectre-agent` — `npm i -g @spectre-agent/cli`.
 
 ---
 
@@ -59,18 +59,38 @@ moat is the write gate — not another chat UI.
 
 ---
 
-## Install (from source — npm publish pending)
+## Install
+
+```bash
+npm install -g @spectre-agent/cli
+brew install semgrep          # required for the write gate + scan
+cd your-project && spectre
+```
+
+Requirements: Node ≥ 20, [Semgrep](https://semgrep.dev).
+
+### From source (contributors)
 
 ```bash
 git clone https://github.com/vercel-it/spectre.git && cd spectre
-brew install semgrep          # required for the write gate + scan
-pnpm install && pnpm --filter @spectre/shared --filter @spectre/rules \
-               --filter @spectre/scanner --filter @spectre/providers \
-               --filter @spectre/agent --filter @spectre/cli build
+brew install semgrep
+pnpm install && pnpm --filter @spectre-agent/shared --filter @spectre-agent/rules \
+               --filter @spectre-agent/scanner --filter @spectre-agent/providers \
+               --filter @spectre-agent/agent --filter @spectre-agent/cli build
 cd packages/cli && pnpm link --global
 ```
 
 Requirements: Node ≥ 20, pnpm 9, [Semgrep](https://semgrep.dev).
+
+### Publish (maintainers)
+
+Packages live under the [`@spectre-agent`](https://www.npmjs.com/org/spectre-agent) npm org.
+
+```bash
+pnpm build
+pnpm changeset version   # after adding changesets
+pnpm changeset publish   # requires npm login + org access
+```
 
 ## Use
 
@@ -194,7 +214,7 @@ future/          # deferred (sandbox, arena, …)
 - [x] Terminal UI design system (theme, status dots, prompts)
 - [ ] Dogfood on real projects; drive FP rate to ~0
 - [ ] PR bot posts verified inline comments
-- [ ] Publish to npm
+- [ ] Publish to npm (`@spectre-agent/cli`)
 - [ ] Streaming token UI polish
 - [ ] Optional: oracle/grill-me style skills (Atelier-inspired expansions)
 

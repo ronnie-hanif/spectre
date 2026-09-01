@@ -1,4 +1,4 @@
-import type { ProviderId } from "@spectre/shared";
+import type { ProviderId } from "@spectre-agent/shared";
 
 export interface ModelInfo {
   id: string;

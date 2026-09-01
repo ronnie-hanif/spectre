@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import type { ProviderId } from "@spectre/shared";
+import type { ProviderId } from "@spectre-agent/shared";
 
 export interface StoredAuth {
   provider: ProviderId;
