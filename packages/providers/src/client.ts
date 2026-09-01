@@ -5,7 +5,7 @@ import type {
   ProviderId,
   ToolCall,
   ToolDefinition,
-} from "@spectre/shared";
+} from "@spectre-agent/shared";
 import { resolveAuth, type StoredAuth } from "./auth";
 import { defaultModelFor } from "./catalog";
 

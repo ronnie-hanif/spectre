@@ -1,17 +1,24 @@
 {
-  "name": "@spectre/scanner",
+  "name": "@spectre-agent/scanner",
   "version": "0.1.0",
+  "description": "Spectre security scanner (Semgrep rules + secret detection)",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": ["dist", "rules"],
+  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vercel-it/spectre.git",
+    "directory": "packages/scanner"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
     "test": "vitest run"
   },
   "dependencies": {
-    "@spectre/shared": "workspace:*"
+    "@spectre-agent/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

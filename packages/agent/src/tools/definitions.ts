@@ -1,4 +1,4 @@
-import type { ToolDefinition } from "@spectre/shared";
+import type { ToolDefinition } from "@spectre-agent/shared";
 
 export const TOOL_DEFINITIONS: ToolDefinition[] = [
   {

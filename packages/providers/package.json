@@ -1,16 +1,24 @@
 {
-  "name": "@spectre/providers",
+  "name": "@spectre-agent/providers",
   "version": "0.1.0",
+  "description": "LLM provider adapters and auth for Spectre",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "publishConfig": { "access": "public" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vercel-it/spectre.git",
+    "directory": "packages/providers"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
     "test": "vitest run"
   },
   "dependencies": {
-    "@spectre/shared": "workspace:*"
+    "@spectre-agent/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

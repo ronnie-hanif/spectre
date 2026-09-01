@@ -1,12 +1,12 @@
 {
-  "name": "@spectre/agent",
+  "name": "@spectre-agent/agent",
   "version": "0.1.0",
   "license": "MIT",
   "main": "./dist/server.js",
   "scripts": { "build": "tsc", "test": "vitest run" },
   "dependencies": {
-    "@spectre/scanner": "workspace:*",
-    "@spectre/shared":  "workspace:*"
+    "@spectre-agent/scanner": "workspace:*",
+    "@spectre-agent/shared":  "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

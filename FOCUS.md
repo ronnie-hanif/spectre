@@ -59,7 +59,7 @@ sh packages/scanner/eval/run-eval.sh
 2. ~~Harness skills + phase gates (`/research` `/plan` `/approve` `/implement` `/finish`)~~
 3. Dogfood the harness on real projects; drive FP rate ~0
 4. PR bot inline comments on a real PR
-5. Open source + npm publish + v0.1.0
+5. Open source + npm publish (`@spectre-agent`) + v0.1.0
 
 ## The metric that matters
 **False-positive rate** on the write gate. A security agent that cries wolf

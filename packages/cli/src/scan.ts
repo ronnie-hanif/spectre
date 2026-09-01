@@ -1,9 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 import chalk from "chalk";
-import type { Finding, Severity } from "@spectre/shared";
-import { collectScannableFiles, defaultRulesDir, getStagedFiles, scanFile, scanFiles } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import type { Finding, Severity } from "@spectre-agent/shared";
+import { collectScannableFiles, defaultRulesDir, getStagedFiles, scanFile, scanFiles } from "@spectre-agent/scanner";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
 
 // ─── spectre scan <path> ──────────────────────────────────────────────────────
 // Spec §6.1: Semgrep rules + secret detector. Prints findings, exits 1 when

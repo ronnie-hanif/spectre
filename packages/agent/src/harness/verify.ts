@@ -1,8 +1,8 @@
 import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { defaultRulesDir, collectScannableFiles, scanFiles } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import { defaultRulesDir, collectScannableFiles, scanFiles } from "@spectre-agent/scanner";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
 
 export interface VerifyEvidence {
   scan: {

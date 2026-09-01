@@ -111,7 +111,7 @@ export async function runGuard(
     if (!fs.existsSync(p)) {
       console.error(
         `  Spectre ${name} build not found: ${p}\n` +
-        `  Run: pnpm --filter @spectre/${name === "plugin" ? "opencode-plugin" : name} build`
+        `  Run: pnpm --filter @spectre-agent/${name === "plugin" ? "opencode-plugin" : name} build`
       );
       return 2;
     }
