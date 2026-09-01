@@ -21,7 +21,11 @@ single-line config toggles they dictated. When in doubt, plan first.
 
 ## Modes
 
-### Inline Plan (default)
+### Conversational (auto)
+Short Q&A, acknowledgments, identity/meta questions. Answer in plain language.
+No plan.md, no implement theater, no "this wasn't a coding task" disclaimers.
+
+### Inline Plan (default for work)
 Bounded bug fixes, small features, refactors. Present a concise plan in chat
 (or `plan.md`). Stop for approval. After `/approve` or explicit "looks good,
 implement", execute directly — still security-gated on every write.
