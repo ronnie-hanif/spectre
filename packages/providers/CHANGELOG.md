@@ -1,5 +1,11 @@
 # @spectre-agent/providers
 
+## 0.1.2
+
+### Patch Changes
+
+- Improve CLI chat UX: merge streaming/thinking/spinner, saved permission preset, conversational routing (reviews/meta), read-only bash allow-list (sed -n, safe && chains), and scan guidance for embedded spectre/ checkouts.
+
 ## 0.1.1
 
 ### Patch Changes

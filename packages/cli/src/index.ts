@@ -8,7 +8,7 @@ import { runWatch } from "./watch";
 import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
 import { runChat } from "@spectre-agent/agent";
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.2";
 
 const program = new Command();
 

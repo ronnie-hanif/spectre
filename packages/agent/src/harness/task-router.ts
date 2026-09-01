@@ -22,6 +22,10 @@ const META_RE =
 const ACK_RE =
   /^(thanks|thank you|ok|okay|got it|cool|nice|yes|no|yep|nope|lgtm|sounds good|great|perfect|nvm|never ?mind|sure|please|go ahead|do it)[\s!.]*$/i;
 
+/** Read-only review / exploration — not implement work. */
+const REVIEW_RE =
+  /\b(review|audit|assess|evaluate|inspect|analyze|analyse|explore|look over|look at|tell me about|walk me through|summarize|summarise|understand)\b/i;
+
 /**
  * Classify a freeform user request with cheap heuristics.
  * Explicit slash harness commands remain overrides and are not classified here.
@@ -32,6 +36,8 @@ export function classifyTaskComplexity(input: string): TaskComplexity {
 
   if (COMPLEX_RE.test(text)) return "complex";
   if (ACK_RE.test(text) || META_RE.test(text)) return "conversational";
+  // Review/audit without implement verbs → quiet read-only mode (no plan theater)
+  if (REVIEW_RE.test(text) && !WORK_HINT.test(text)) return "conversational";
   // Short questions without work verbs → chat, not plan/implement theater
   if (text.endsWith("?") && text.length < 220 && !WORK_HINT.test(text)) {
     return "conversational";

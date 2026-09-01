@@ -29,7 +29,7 @@ export const LOGO_SMALL = [
 
 export type LogoStyle = "ansi" | "slant" | "small" | "auto";
 
-export const SPECTRE_VERSION = "0.1.0";
+export const SPECTRE_VERSION = "0.1.2";
 
 export function pickLogoStyle(style: LogoStyle = "auto"): Exclude<LogoStyle, "auto"> {
   if (style !== "auto") return style;

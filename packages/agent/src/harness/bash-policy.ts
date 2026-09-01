@@ -19,7 +19,18 @@ export interface BashClassification {
 
 /** Safe local commands that autopilot/balanced may run without prompting. */
 const SAFE_ALLOW =
-  /^(git (status|diff|log|show|branch|rev-parse|describe)(\s|$)|ls(\s|$)|pwd$|cat(\s|$)|head(\s|$)|tail(\s|$)|rg(\s|$)|grep(\s|$)|find(\s|$)|echo(\s|$)|wc(\s|$)|which(\s|$)|node (--version|-v)$|npm (test|run|ls|view)(\s|$)|pnpm (test|run|ls|exec|typecheck|lint)(\s|$)|yarn (test|run)(\s|$)|tsc(\s|$)|npx tsc(\s|$)|cargo (test|check|clippy|fmt)(\s|$)|go (test|build|vet)(\s|$)|python(3)? (-m pytest|--version)(\s|$)|pytest(\s|$))/;
+  /^(git (status|diff|log|show|branch|rev-parse|describe)(\s|$)|ls(\s|$)|pwd$|cat(\s|$)|head(\s|$)|tail(\s|$)|sed -n(\s|$)|rg(\s|$)|grep(\s|$)|find(\s|$)|echo(\s|$)|wc(\s|$)|which(\s|$)|node (--version|-v)$|npm (test|run|ls|view)(\s|$)|pnpm (test|run|ls|exec|typecheck|lint)(\s|$)|yarn (test|run)(\s|$)|tsc(\s|$)|npx tsc(\s|$)|cargo (test|check|clippy|fmt)(\s|$)|go (test|build|vet)(\s|$)|python(3)? (-m pytest|--version)(\s|$)|pytest(\s|$))/;
+
+const SAFE_CD = /^cd\s+\S+$/;
+
+/** Each segment of `a && b && c` must be safe (cd-only, or allow-listed). */
+function isSafeCompound(cmd: string): boolean {
+  const segments = cmd.split(/\s*&&\s*/).map((s) => s.trim()).filter(Boolean);
+  if (segments.length < 2) return false;
+  return segments.every(
+    (seg) => SAFE_CD.test(seg) || SAFE_ALLOW.test(seg)
+  );
+}
 
 const DYNAMIC_SHELL =
   /\b(bash|sh|zsh|fish)\s+(-[a-zA-Z]*c|--command)\b|;\s*(rm|curl|wget|dd)\b|`[^`]+`|\$\([^)]+\)/;
@@ -103,7 +114,7 @@ export function classifyBash(
   // Agents constantly prefix with `cd <dir> &&` — judge the actual command.
   // (Destructive/dynamic/network checks above already ran on the full string.)
   const effective = cmd.replace(/^cd\s+\S+\s*&&\s*/, "");
-  if (SAFE_ALLOW.test(effective)) {
+  if (SAFE_ALLOW.test(effective) || isSafeCompound(cmd)) {
     return {
       effect: "allow",
       label: "command-allow",

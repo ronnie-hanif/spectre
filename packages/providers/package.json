@@ -1,6 +1,6 @@
 {
   "name": "@spectre-agent/providers",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "LLM provider adapters and auth for Spectre",
   "license": "MIT",
   "main": "./dist/index.js",

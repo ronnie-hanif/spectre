@@ -79,4 +79,17 @@ describe("classifyBash", () => {
     expect(c.effect).toBe("allow");
     expect(c.label).toBe("command-allow");
   });
+
+  it("allows read-only compound review commands", () => {
+    const c = classifyBash(
+      'cd /tmp/proj && echo "---" && find . -maxdepth 2 -type d',
+      "balanced"
+    );
+    expect(c.effect).toBe("allow");
+  });
+
+  it("allows sed -n for read-only inspection", () => {
+    const c = classifyBash("sed -n '1,20p' src/foo.ts", "balanced");
+    expect(c.effect).toBe("allow");
+  });
 });

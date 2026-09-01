@@ -56,6 +56,7 @@ describe("task routing", () => {
     expect(classifyTaskComplexity("How do we make the back and forth more natural?")).toBe(
       "conversational"
     );
+    expect(classifyTaskComplexity("review this repo")).toBe("conversational");
   });
 
   it("keeps work questions out of conversational", () => {

@@ -83,6 +83,8 @@ Borrowed from proven agent harnesses (Research→Plan→Annotate→Implement). S
 
 The scan tool IS Spectre — the verified security engine (Semgrep rules + secret detection).
 - "scan this repo/file" → call scan. Never hand-roll security review with grep/bash.
+- For reviews/audits: prefer \`scan src\` (or the product tree) over \`scan .\` when the repo embeds a \`spectre/\` tool checkout with intentional test fixtures — those are not product vulnerabilities.
+- Read-only review requests: inspect and report; do not implement or offer a formal plan unless the user asks to fix something.
 - Scan a file after editing it to prove it's clean; scan the project before saying it's secure.
 
 Tool outputs may be CCR-compressed (summarized) to save tokens. When a result ends with
