@@ -8,7 +8,7 @@ import type {
   ToolName,
 } from "@spectre-agent/shared";
 import {
-  complete,
+  completeStream,
   defaultModelFor,
   estimateCostUsd,
   firstConnectedProvider,
@@ -22,6 +22,7 @@ import { PermissionManager, PRESET_LABELS } from "./permissions";
 import { TOOL_DEFINITIONS } from "./tools/definitions";
 import { runTool } from "./tools";
 import { buildSystemPrompt } from "./system";
+import { loadLastPreset, saveLastPreset } from "./prefs";
 import {
   beginAdaptiveWorkflow,
   classifyTaskComplexity,
@@ -65,6 +66,7 @@ import {
   printSection,
   printToolBlocked,
   printToolDenied,
+  printToolDone,
   printToolStart,
   printToolWarn,
   printWarn,
@@ -72,6 +74,7 @@ import {
   spectrePromptText,
   statusDot,
   theme,
+  ThinkingIndicator,
   userPromptText,
 } from "./ui";
 
@@ -110,15 +113,23 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
   try {
     printLogo();
 
-    const preset =
-      opts.preset ??
-      (opts.skipPresetPrompt || !process.stdin.isTTY
-        ? ("balanced" as PermissionPreset)
-        : await pickPermissionPreset(rl));
-    const permissions = new PermissionManager(preset);
+    const savedPreset = loadLastPreset();
+    let resolvedPreset: PermissionPreset;
+    if (opts.preset) {
+      resolvedPreset = opts.preset;
+    } else if (opts.skipPresetPrompt || !process.stdin.isTTY) {
+      resolvedPreset = savedPreset ?? "balanced";
+    } else if (savedPreset) {
+      resolvedPreset = savedPreset;
+      printMuted(`preset ${savedPreset} (saved — /permissions to change)`);
+    } else {
+      resolvedPreset = await pickPermissionPreset(rl);
+    }
+    saveLastPreset(resolvedPreset);
+    const permissions = new PermissionManager(resolvedPreset);
     const sessionPolicy = compileSessionPolicy({
       projectDir,
-      preset,
+      preset: resolvedPreset,
       workflowId: harness.workflowId,
       allowMainWrites: harness.allowMainWrites,
       scopeGlobs: harness.scopeGlobs,
@@ -280,8 +291,8 @@ async function agentTurn(ctx: {
   perf: HarnessPerfMetrics;
   cost: SessionCost;
 }): Promise<void> {
-  process.stdout.write(spectrePromptText());
   ctx.perf.modelTurns += 1;
+  let promptOnLine = false;
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     // Deterministic compaction (no model call): fold oldest turns once the
@@ -297,16 +308,41 @@ async function agentTurn(ctx: {
       printMuted(`  context compacted (${compacted.foldedCount} older message(s) summarized)\n`);
     }
 
-    const result = await complete(
-      {
-        model: ctx.model,
-        messages: ctx.messages,
-        system: ctx.system,
-        tools: TOOL_DEFINITIONS,
-        maxTokens: 8192,
-      },
-      { provider: ctx.provider }
-    );
+    const linePrefix = spectrePromptText();
+    if (!promptOnLine) {
+      process.stdout.write(linePrefix);
+      promptOnLine = true;
+    }
+
+    const thinking = new ThinkingIndicator();
+    thinking.start(linePrefix);
+    let streamedText = false;
+
+    let result;
+    try {
+      result = await completeStream(
+        {
+          model: ctx.model,
+          messages: ctx.messages,
+          system: ctx.system,
+          tools: TOOL_DEFINITIONS,
+          maxTokens: 8192,
+        },
+        {
+          provider: ctx.provider,
+          onFirstEvent: () => {
+            thinking.stop();
+            promptOnLine = false;
+          },
+          onText: (chunk) => {
+            streamedText = true;
+            process.stdout.write(chunk);
+          },
+        }
+      );
+    } finally {
+      thinking.stop();
+    }
 
     ctx.cost.inputTokens += result.usage.inputTokens;
     ctx.cost.outputTokens += result.usage.outputTokens;
@@ -319,14 +355,22 @@ async function agentTurn(ctx: {
     const msg = result.message;
     ctx.messages.push(msg);
 
-    if (msg.content) {
-      if (round === 0) {
-        process.stdout.write(msg.content + "\n");
-      } else {
-        console.log(msg.content);
-      }
-    } else if (round === 0 && msg.toolCalls?.length) {
+    if (streamedText) {
       process.stdout.write("\n");
+      promptOnLine = false;
+    } else if (msg.toolCalls?.length) {
+      // Tool-only turn: clear the hanging prompt line
+      if (promptOnLine && process.stdout.isTTY) {
+        process.stdout.write("\r\x1b[K");
+      } else {
+        process.stdout.write("\n");
+      }
+      promptOnLine = false;
+    } else if (msg.content) {
+      // Non-streaming fallback
+      thinking.stop();
+      process.stdout.write(msg.content + "\n");
+      promptOnLine = false;
     }
 
     if (!msg.toolCalls?.length) {
@@ -424,6 +468,7 @@ async function executeToolCall(
   }
 
   printToolStart(name, detail);
+  const started = Date.now();
   const result = runTool(name, tc.arguments, {
     projectDir: ctx.projectDir,
     harness: ctx.harness,
@@ -431,6 +476,7 @@ async function executeToolCall(
     perf: ctx.perf,
     sessionPolicy: ctx.sessionPolicy,
   });
+  const elapsed = Date.now() - started;
 
   // CCR: lazy tiers — small outputs stay direct; large get cache_id
   let modelContent = result.output;
@@ -488,6 +534,7 @@ async function executeToolCall(
       note: ccrNote,
     });
   } else {
+    printToolDone(name, elapsed);
     ctx.harness.ledger?.record({
       kind: "tool",
       tool: name,
@@ -781,6 +828,7 @@ async function handleSlash(
       if (arg === "cautious" || arg === "balanced" || arg === "autopilot") {
         ctx.permissions.setPreset(arg);
         ctx.sessionPolicy.preset = arg;
+        saveLastPreset(arg);
         printPhase(`preset → ${arg}`);
         return;
       }

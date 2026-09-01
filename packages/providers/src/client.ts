@@ -9,6 +9,19 @@ import type {
 import { resolveAuth, type StoredAuth } from "./auth";
 import { defaultModelFor } from "./catalog";
 
+export interface StreamHandlers {
+  /** Called for each assistant text token/chunk. */
+  onText?: (chunk: string) => void;
+  /** Called once when the first text or tool-call signal arrives. */
+  onFirstEvent?: () => void;
+  signal?: AbortSignal;
+}
+
+export interface CompleteOptions {
+  provider?: ProviderId;
+  signal?: AbortSignal;
+}
+
 function requireAuth(provider: ProviderId): StoredAuth {
   const auth = resolveAuth(provider);
   if (!auth) {
@@ -28,7 +41,12 @@ function providerForModel(model: string, hint?: ProviderId): ProviderId {
     if (model.includes("/") && resolveAuth("openai-compatible")) return "openai-compatible";
     return "anthropic";
   }
-  if (model.startsWith("gpt") || model.startsWith("o1") || model.startsWith("o3") || model.startsWith("o4")) {
+  if (
+    model.startsWith("gpt") ||
+    model.startsWith("o1") ||
+    model.startsWith("o3") ||
+    model.startsWith("o4")
+  ) {
     return "openai";
   }
   if (resolveAuth("openai-compatible")) return "openai-compatible";
@@ -39,32 +57,44 @@ function providerForModel(model: string, hint?: ProviderId): ProviderId {
 /** Unified chat+tools completion across Anthropic / OpenAI / OpenAI-compatible. */
 export async function complete(
   req: CompletionRequest,
-  opts: { provider?: ProviderId } = {}
+  opts: CompleteOptions = {}
+): Promise<CompletionResult> {
+  return completeStream(req, { provider: opts.provider, signal: opts.signal });
+}
+
+/**
+ * Stream a completion. Text chunks fire `onText`; the resolved value is the
+ * full assembled message (including tool calls) — same shape as before.
+ */
+export async function completeStream(
+  req: CompletionRequest,
+  opts: CompleteOptions & StreamHandlers = {}
 ): Promise<CompletionResult> {
   const provider = opts.provider ?? providerForModel(req.model);
   const auth = requireAuth(provider);
   const model = req.model || defaultModelFor(provider);
+  const next = { ...req, model };
 
   if (provider === "anthropic") {
-    return completeAnthropic(auth, { ...req, model });
+    return streamAnthropic(auth, next, opts);
   }
-  return completeOpenAICompat(auth, { ...req, model }, provider);
+  return streamOpenAICompat(auth, next, provider, opts);
 }
 
-async function completeAnthropic(
+async function streamAnthropic(
   auth: StoredAuth,
-  req: CompletionRequest
+  req: CompletionRequest,
+  handlers: StreamHandlers
 ): Promise<CompletionResult> {
   const messages = toAnthropicMessages(req.messages);
   const body: Record<string, unknown> = {
     model: req.model,
     max_tokens: req.maxTokens ?? 8192,
     messages,
+    stream: true,
   };
   if (req.system) body.system = req.system;
-  if (req.tools?.length) {
-    body.tools = req.tools.map(toAnthropicTool);
-  }
+  if (req.tools?.length) body.tools = req.tools.map(toAnthropicTool);
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -74,31 +104,77 @@ async function completeAnthropic(
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify(body),
+    signal: handlers.signal,
   });
   if (!res.ok) {
     throw new Error(`Anthropic ${res.status}: ${await res.text()}`);
   }
-  const data = (await res.json()) as any;
-  const toolCalls: ToolCall[] = [];
+  if (!res.body) {
+    throw new Error("Anthropic stream: empty body");
+  }
+
+  let model = req.model;
+  let inputTokens = 0;
+  let outputTokens = 0;
   const textParts: string[] = [];
-  for (const block of data.content ?? []) {
-    if (block.type === "text") textParts.push(block.text);
-    if (block.type === "tool_use") {
-      toolCalls.push({
-        id: block.id,
-        name: block.name,
-        arguments: block.input ?? {},
-      });
+  const toolCalls: ToolCall[] = [];
+  let currentTool: { id: string; name: string; json: string } | null = null;
+  let first = false;
+
+  const markFirst = () => {
+    if (!first) {
+      first = true;
+      handlers.onFirstEvent?.();
+    }
+  };
+
+  for await (const event of readSse(res.body)) {
+    if (event.event === "message_start") {
+      const msg = event.data?.message;
+      if (msg?.model) model = msg.model;
+      inputTokens = msg?.usage?.input_tokens ?? inputTokens;
+      continue;
+    }
+    if (event.event === "content_block_start") {
+      const block = event.data?.content_block;
+      if (block?.type === "tool_use") {
+        markFirst();
+        currentTool = { id: block.id, name: block.name, json: "" };
+      }
+      continue;
+    }
+    if (event.event === "content_block_delta") {
+      const delta = event.data?.delta;
+      if (delta?.type === "text_delta" && typeof delta.text === "string") {
+        markFirst();
+        textParts.push(delta.text);
+        handlers.onText?.(delta.text);
+      } else if (delta?.type === "input_json_delta" && currentTool) {
+        currentTool.json += delta.partial_json ?? "";
+      }
+      continue;
+    }
+    if (event.event === "content_block_stop") {
+      if (currentTool) {
+        toolCalls.push({
+          id: currentTool.id,
+          name: currentTool.name,
+          arguments: safeJsonParse(currentTool.json),
+        });
+        currentTool = null;
+      }
+      continue;
+    }
+    if (event.event === "message_delta") {
+      outputTokens = event.data?.usage?.output_tokens ?? outputTokens;
+      continue;
     }
   }
 
   return {
     provider: "anthropic",
-    model: data.model ?? req.model,
-    usage: {
-      inputTokens: data.usage?.input_tokens ?? 0,
-      outputTokens: data.usage?.output_tokens ?? 0,
-    },
+    model,
+    usage: { inputTokens, outputTokens },
     message: {
       role: "assistant",
       content: textParts.join("") || null,
@@ -107,10 +183,11 @@ async function completeAnthropic(
   };
 }
 
-async function completeOpenAICompat(
+async function streamOpenAICompat(
   auth: StoredAuth,
   req: CompletionRequest,
-  provider: ProviderId
+  provider: ProviderId,
+  handlers: StreamHandlers
 ): Promise<CompletionResult> {
   const baseUrl = (
     auth.baseUrl ??
@@ -120,15 +197,14 @@ async function completeOpenAICompat(
     ? `${baseUrl}/chat/completions`
     : `${baseUrl}/v1/chat/completions`;
 
-  const messages = toOpenAIMessages(req.messages, req.system);
   const body: Record<string, unknown> = {
     model: req.model,
-    messages,
+    messages: toOpenAIMessages(req.messages, req.system),
     max_tokens: req.maxTokens ?? 8192,
+    stream: true,
+    stream_options: { include_usage: true },
   };
-  if (req.tools?.length) {
-    body.tools = req.tools.map(toOpenAITool);
-  }
+  if (req.tools?.length) body.tools = req.tools.map(toOpenAITool);
 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (auth.apiKey) headers.Authorization = `Bearer ${auth.apiKey}`;
@@ -137,31 +213,139 @@ async function completeOpenAICompat(
     method: "POST",
     headers,
     body: JSON.stringify(body),
+    signal: handlers.signal,
   });
   if (!res.ok) {
     throw new Error(`${provider} ${res.status}: ${await res.text()}`);
   }
-  const data = (await res.json()) as any;
-  const choice = data.choices?.[0]?.message ?? {};
-  const toolCalls: ToolCall[] | undefined = choice.tool_calls?.map((tc: any) => ({
-    id: tc.id,
-    name: tc.function?.name,
-    arguments: safeJsonParse(tc.function?.arguments),
-  }));
+  if (!res.body) {
+    throw new Error(`${provider} stream: empty body`);
+  }
+
+  let model = req.model;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  const textParts: string[] = [];
+  const toolAcc = new Map<
+    number,
+    { id: string; name: string; arguments: string }
+  >();
+  let first = false;
+
+  const markFirst = () => {
+    if (!first) {
+      first = true;
+      handlers.onFirstEvent?.();
+    }
+  };
+
+  for await (const event of readSse(res.body)) {
+    const data = event.data;
+    if (!data || data === "[DONE]") continue;
+    if (data.model) model = data.model;
+    if (data.usage) {
+      inputTokens = data.usage.prompt_tokens ?? inputTokens;
+      outputTokens = data.usage.completion_tokens ?? outputTokens;
+    }
+    const choice = data.choices?.[0];
+    if (!choice) continue;
+    const delta = choice.delta ?? {};
+    if (typeof delta.content === "string" && delta.content) {
+      markFirst();
+      textParts.push(delta.content);
+      handlers.onText?.(delta.content);
+    }
+    if (Array.isArray(delta.tool_calls)) {
+      markFirst();
+      for (const tc of delta.tool_calls) {
+        const idx = typeof tc.index === "number" ? tc.index : 0;
+        const cur = toolAcc.get(idx) ?? { id: "", name: "", arguments: "" };
+        if (tc.id) cur.id = tc.id;
+        if (tc.function?.name) cur.name = tc.function.name;
+        if (typeof tc.function?.arguments === "string") {
+          cur.arguments += tc.function.arguments;
+        }
+        toolAcc.set(idx, cur);
+      }
+    }
+  }
+
+  const toolCalls: ToolCall[] = [...toolAcc.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, tc]) => ({
+      id: tc.id || `call_${Math.random().toString(36).slice(2, 10)}`,
+      name: tc.name,
+      arguments: safeJsonParse(tc.arguments),
+    }))
+    .filter((tc) => tc.name);
 
   return {
     provider,
-    model: data.model ?? req.model,
-    usage: {
-      inputTokens: data.usage?.prompt_tokens ?? 0,
-      outputTokens: data.usage?.completion_tokens ?? 0,
-    },
+    model,
+    usage: { inputTokens, outputTokens },
     message: {
       role: "assistant",
-      content: choice.content ?? null,
-      toolCalls: toolCalls?.length ? toolCalls : undefined,
+      content: textParts.join("") || null,
+      toolCalls: toolCalls.length ? toolCalls : undefined,
     },
   };
+}
+
+interface SseEvent {
+  event?: string;
+  data: any;
+}
+
+async function* readSse(
+  body: ReadableStream<Uint8Array>
+): AsyncGenerator<SseEvent> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() ?? "";
+      for (const part of parts) {
+        const parsed = parseSseChunk(part);
+        if (parsed) yield parsed;
+      }
+    }
+    if (buffer.trim()) {
+      const parsed = parseSseChunk(buffer);
+      if (parsed) yield parsed;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function parseSseChunk(chunk: string): SseEvent | null {
+  let event: string | undefined;
+  const dataLines: string[] = [];
+  for (const rawLine of chunk.split("\n")) {
+    const line = rawLine.replace(/\r$/, "");
+    if (!line || line.startsWith(":")) continue;
+    if (line.startsWith("event:")) {
+      event = line.slice(6).trim();
+      continue;
+    }
+    if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+  if (!dataLines.length) return null;
+  const raw = dataLines.join("\n");
+  if (raw === "[DONE]") return { event, data: "[DONE]" };
+  try {
+    return { event, data: JSON.parse(raw) };
+  } catch {
+    return { event, data: raw };
+  }
 }
 
 function safeJsonParse(raw: unknown): Record<string, unknown> {
@@ -212,11 +396,13 @@ function toAnthropicMessages(messages: ChatMessage[]): any[] {
           input: tc.arguments,
         });
       }
-      out.push({ role: "assistant", content: content.length ? content : m.content ?? "" });
+      out.push({
+        role: "assistant",
+        content: content.length ? content : m.content ?? "",
+      });
       continue;
     }
     if (m.role === "tool") {
-      // Anthropic wants tool_result blocks inside a user message
       const last = out[out.length - 1];
       const block = {
         type: "tool_result",

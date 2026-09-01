@@ -24,6 +24,7 @@ export {
   pickLogoStyle,
   type LogoStyle,
 };
+export { ThinkingIndicator } from "./thinking";
 
 export function printLogo(style: LogoStyle = "auto"): void {
   console.log();
@@ -118,12 +119,64 @@ export async function askPermission(
   console.log(
     `  ${theme.border("└")} ${theme.dim("[y] once")}  ${theme.dim("[a] always")}  ${theme.dim("[n] reject")}`
   );
+
+  // TTY: single keypress, no Enter. Non-TTY: fall back to line input.
+  if (process.stdin.isTTY && typeof (process.stdin as any).setRawMode === "function") {
+    process.stdout.write(theme.dim("  › "));
+    while (true) {
+      const key = await readRawKey(rl);
+      const k = key.toLowerCase();
+      if (k === "y") {
+        process.stdout.write("y\n");
+        return "once";
+      }
+      if (k === "a") {
+        process.stdout.write("a\n");
+        return "always";
+      }
+      if (k === "n" || key === "\u001b") {
+        // Esc = reject
+        process.stdout.write(k === "n" ? "n\n" : "esc\n");
+        return "reject";
+      }
+      if (key === "\u0003") {
+        // Ctrl+C
+        process.stdout.write("^C\n");
+        return "reject";
+      }
+      // ignore other keys
+    }
+  }
+
   while (true) {
     const ans = (await question(rl, theme.dim("  › "))).trim().toLowerCase();
     if (ans === "y" || ans === "yes" || ans === "once") return "once";
     if (ans === "a" || ans === "always") return "always";
     if (ans === "n" || ans === "no" || ans === "reject") return "reject";
   }
+}
+
+/** Read one raw key while temporarily pausing the readline interface. */
+function readRawKey(rl: readline.Interface): Promise<string> {
+  return new Promise((resolve) => {
+    const stdin = process.stdin;
+    const wasRaw = stdin.isRaw === true;
+    rl.pause();
+    if (typeof stdin.setRawMode === "function") stdin.setRawMode(true);
+    stdin.resume();
+
+    const onData = (buf: Buffer | string) => {
+      cleanup();
+      const s = typeof buf === "string" ? buf : buf.toString("utf8");
+      resolve(s);
+    };
+    const cleanup = () => {
+      stdin.off("data", onData);
+      if (typeof stdin.setRawMode === "function") stdin.setRawMode(wasRaw);
+      rl.resume();
+    };
+    stdin.once("data", onData);
+  });
 }
 
 function kv(label: string, value: string): string {
@@ -244,6 +297,13 @@ export function printToolStart(name: string, detail: string): void {
   const d = shortDetail(detail);
   process.stdout.write(
     `  ${theme.brandBright("▸")} ${chalk.bold(name)} ` + theme.dim(d) + "\n"
+  );
+}
+
+export function printToolDone(name: string, ms?: number): void {
+  const timing = typeof ms === "number" && ms >= 40 ? theme.dim(` ${ms}ms`) : "";
+  process.stdout.write(
+    `  ${statusDot("ok")} ${theme.muted(name)}${timing}\n`
   );
 }
 
