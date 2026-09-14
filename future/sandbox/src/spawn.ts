@@ -235,6 +235,4 @@ function ensurePrerequisites(config: SandboxConfig): void {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((res) => setTimeout(res, ms));
-}
+import { setTimeout as sleep } from "node:timers/promises";

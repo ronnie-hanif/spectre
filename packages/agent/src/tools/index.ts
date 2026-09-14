@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import type { Finding, ToolName } from "@spectre-agent/shared";
 import { defaultRulesDir, scanFile, scanFiles } from "@spectre-agent/scanner";
-import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { applyProjectRules, SpectreRulesLoader } from "@spectre-agent/rules";
 import type { HarnessState } from "../harness/state";
 import { jailPath } from "../harness/path-jail";
 import { validatePreWrite } from "../harness/validate-pre";
@@ -12,7 +12,6 @@ import type { AgentWorkingState } from "../harness/working-state";
 import { recordWrite } from "../harness/working-state";
 import type { HarnessPerfMetrics } from "../harness/perf";
 import { markFirstEdit } from "../harness/perf";
-import type { SessionPolicy } from "../harness/session-policy";
 
 const MAX_READ = 200_000;
 const MAX_BASH_OUT = 80_000;
@@ -22,7 +21,6 @@ export interface ToolContext {
   harness?: HarnessState;
   workingState?: AgentWorkingState;
   perf?: HarnessPerfMetrics;
-  sessionPolicy?: SessionPolicy;
 }
 
 export interface ToolResult {
@@ -61,7 +59,7 @@ export function gateWrite(
   projectDir: string,
   filePath: string,
   content: string,
-  opts: { perf?: HarnessPerfMetrics; sessionPolicy?: SessionPolicy } = {}
+  opts: { perf?: HarnessPerfMetrics } = {}
 ): { blocked: boolean; findings: Finding[]; active: Finding[]; scannerError?: string } {
   const tmpDir = path.join(projectDir, ".spectre-cache", "write-gate");
   fs.mkdirSync(tmpDir, { recursive: true });
@@ -92,8 +90,7 @@ export function gateWrite(
     const loader = new SpectreRulesLoader(projectDir);
     loader.load();
     const { active } = loader.applyToFindings(raw);
-    const blockOn =
-      opts.sessionPolicy?.writePolicy.blockOn ?? loader.get().blockOn ?? "critical";
+    const blockOn = loader.get().blockOn ?? "critical";
     const order = { critical: 0, warning: 1, info: 2 } as const;
     const blocked = active.some((f) => order[f.severity] <= order[blockOn]);
     const blocking = active.filter((f) => order[f.severity] <= order[blockOn]);
@@ -189,14 +186,12 @@ function toolRead(filePath: string, ctx: ToolContext): ToolResult {
 
   const rel = path.relative(ctx.projectDir, resolved.path).replace(/\\/g, "/") || path.basename(resolved.path);
   if (ctx.perf) ctx.perf.fileReads += 1;
-  if (ctx.workingState) ctx.workingState.fileReads += 1;
 
   // Avoid redundant disk reads when this session already knows the content
   // from a successful write/edit.
   const known = ctx.workingState?.knownFileContents.get(rel);
   if (known !== undefined) {
     if (ctx.perf) ctx.perf.duplicateReads += 1;
-    if (ctx.workingState) ctx.workingState.duplicateReads += 1;
     return {
       ok: true,
       fromWriteCache: true,
@@ -226,7 +221,6 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
 
   const gate = gateWrite(ctx.projectDir, filePath, content, {
     perf: ctx.perf,
-    sessionPolicy: ctx.sessionPolicy,
   });
   const rel =
     path.relative(ctx.projectDir, resolved.path).replace(/\\/g, "/") ||
@@ -249,7 +243,7 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
 
   if (gate.blocked) {
     if (ctx.workingState) {
-      recordWrite(ctx.workingState, rel, content, true, gate.findings);
+      recordWrite(ctx.workingState, rel, content, true);
     }
     const top = gate.findings[0];
     const compact = top
@@ -270,7 +264,7 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
   fs.writeFileSync(resolved.path, content, "utf8");
   if (ctx.perf) markFirstEdit(ctx.perf);
   if (ctx.workingState) {
-    recordWrite(ctx.workingState, rel, content, false, gate.active);
+    recordWrite(ctx.workingState, rel, content, false);
   }
   const warn =
     gate.active.length > 0
@@ -308,7 +302,6 @@ function toolEdit(
   const next = original.replace(oldStr, newStr);
   const gate = gateWrite(ctx.projectDir, filePath, next, {
     perf: ctx.perf,
-    sessionPolicy: ctx.sessionPolicy,
   });
   const rel =
     path.relative(ctx.projectDir, resolved.path).replace(/\\/g, "/") ||
@@ -331,7 +324,7 @@ function toolEdit(
 
   if (gate.blocked) {
     if (ctx.workingState) {
-      recordWrite(ctx.workingState, rel, next, true, gate.findings);
+      recordWrite(ctx.workingState, rel, next, true);
     }
     const top = gate.findings[0];
     const compact = top
@@ -351,7 +344,7 @@ function toolEdit(
   fs.writeFileSync(resolved.path, next, "utf8");
   if (ctx.perf) markFirstEdit(ctx.perf);
   if (ctx.workingState) {
-    recordWrite(ctx.workingState, rel, next, false, gate.active);
+    recordWrite(ctx.workingState, rel, next, false);
   }
   return { ok: true, output: `Edited ${filePath}.` };
 }
@@ -450,9 +443,7 @@ function toolScan(scanPath: string | undefined, ctx: ToolContext): ToolResult {
   }
 
   const result = scanFile(resolved, defaultRulesDir());
-  const loader = new SpectreRulesLoader(ctx.projectDir);
-  loader.load();
-  const { active, suppressed, blocked } = loader.applyToFindings(result.findings);
+  const { active, suppressed, blocked } = applyProjectRules(ctx.projectDir, result.findings);
 
   const rel = (f: Finding) => path.relative(ctx.projectDir, f.file) || path.basename(f.file);
   const order = { critical: 0, warning: 1, info: 2 } as const;

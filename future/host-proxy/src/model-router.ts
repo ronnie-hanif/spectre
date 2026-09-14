@@ -149,34 +149,6 @@ export class ModelRouter {
     // Absolute last resort — first model in the catalog, or a safe default.
     return this.catalog[0]?.id ?? "anthropic/claude-sonnet-4-6";
   }
-
-  // For the UI: explain why a model was chosen (shown in --verbose / status).
-  explainSelection(signal: TaskSignal): { model: GatewayModelId; tier: string; reason: string } {
-    const tier = tierForTask(signal);
-    const model = this.selectModel(signal);
-    const reasonMap: Record<TaskKind, string> = {
-      security_review: "security analysis needs maximum reasoning",
-      planning:        "multi-step planning needs strong reasoning",
-      code_generation: "code generation routed to a strong coding model",
-      code_edit:       "targeted edit routed to a balanced model",
-      summary:         "summary routed to a fast, low-cost model",
-      general:         "general task routed by prompt size",
-    };
-    return { model, tier, reason: reasonMap[signal.kind] };
-  }
-
-  // For advanced mode: the catalog grouped by provider for the picker UI.
-  getCatalogByProvider(): Record<string, GatewayCatalogModel[]> {
-    const grouped: Record<string, GatewayCatalogModel[]> = {};
-    for (const m of this.catalog) {
-      (grouped[m.provider] ??= []).push(m);
-    }
-    return grouped;
-  }
-
-  getCatalog(): GatewayCatalogModel[] {
-    return this.catalog;
-  }
 }
 
 // ─── Task inference from a request ────────────────────────────────────────────

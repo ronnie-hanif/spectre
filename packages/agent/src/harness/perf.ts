@@ -3,7 +3,6 @@
 export interface HarnessPerfMetrics {
   sessionStartedAt: number;
   timeToFirstEditMs: number | null;
-  totalTaskTimeMs: number;
   scannerLatencyMs: number;
   scannerRuns: number;
   fullScans: number;
@@ -16,14 +15,12 @@ export interface HarnessPerfMetrics {
   toolOutputBytes: number;
   contextBytesAfterCompression: number;
   verificationTimeMs: number;
-  productiveEstimateMs: number;
 }
 
 export function createPerfMetrics(): HarnessPerfMetrics {
   return {
     sessionStartedAt: Date.now(),
     timeToFirstEditMs: null,
-    totalTaskTimeMs: 0,
     scannerLatencyMs: 0,
     scannerRuns: 0,
     fullScans: 0,
@@ -36,7 +33,6 @@ export function createPerfMetrics(): HarnessPerfMetrics {
     toolOutputBytes: 0,
     contextBytesAfterCompression: 0,
     verificationTimeMs: 0,
-    productiveEstimateMs: 0,
   };
 }
 

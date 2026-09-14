@@ -1,5 +1,5 @@
 import * as path from "path";
-import * as readline from "readline";
+import type * as readline from "readline/promises";
 import type {
   ChatMessage,
   PermissionPreset,
@@ -25,7 +25,6 @@ import { buildSystemPrompt } from "./system";
 import {
   beginAdaptiveWorkflow,
   classifyTaskComplexity,
-  compileSessionPolicy,
   compressToolOutput,
   compactInPlace,
   createHarnessState,
@@ -40,14 +39,12 @@ import {
   listRuns,
   normalizeScopeGlob,
   planVerification,
-  refreshBranchPolicy,
   RunLedger,
   runPlannedVerify,
   runVerify,
   slugify,
   type HarnessPerfMetrics,
   type HarnessState,
-  type SessionPolicy,
   type AgentWorkingState,
 } from "./harness";
 import {
@@ -116,14 +113,6 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
         ? ("balanced" as PermissionPreset)
         : await pickPermissionPreset(rl));
     const permissions = new PermissionManager(preset);
-    const sessionPolicy = compileSessionPolicy({
-      projectDir,
-      preset,
-      workflowId: harness.workflowId,
-      allowMainWrites: harness.allowMainWrites,
-      scopeGlobs: harness.scopeGlobs,
-      policyVersion: harness.policyVersion,
-    });
     const workingState = createWorkingState(harness.phase);
     const perf = createPerfMetrics();
 
@@ -157,7 +146,6 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           harness,
           projectDir,
           messages,
-          sessionPolicy,
           workingState,
           perf,
           getProvider: () => provider!,
@@ -186,7 +174,6 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
               projectDir,
               permissions,
               harness,
-              sessionPolicy,
               workingState,
               perf,
               cost,
@@ -212,8 +199,6 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           input
         );
         workingState.currentPhase = harness.phase;
-        sessionPolicy.scope = harness.scopeGlobs;
-        sessionPolicy.branchPolicy.allowMainWrites = harness.allowMainWrites;
         printMuted(`  routing: ${describeComplexity(complexity)}`);
         if (transition.note) printMuted(`  ${transition.note}`);
         console.log();
@@ -238,7 +223,6 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           projectDir,
           permissions,
           harness,
-          sessionPolicy,
           workingState,
           perf,
           cost,
@@ -264,7 +248,6 @@ async function agentTurn(ctx: {
   projectDir: string;
   permissions: PermissionManager;
   harness: HarnessState;
-  sessionPolicy: SessionPolicy;
   workingState: AgentWorkingState;
   perf: HarnessPerfMetrics;
   cost: SessionCost;
@@ -338,7 +321,6 @@ async function executeToolCall(
     projectDir: string;
     permissions: PermissionManager;
     harness: HarnessState;
-    sessionPolicy: SessionPolicy;
     workingState: AgentWorkingState;
     perf: HarnessPerfMetrics;
   },
@@ -418,7 +400,6 @@ async function executeToolCall(
     harness: ctx.harness,
     workingState: ctx.workingState,
     perf: ctx.perf,
-    sessionPolicy: ctx.sessionPolicy,
   });
 
   // CCR: lazy tiers — small outputs stay direct; large get cache_id
@@ -514,7 +495,6 @@ async function handleSlash(
     harness: HarnessState;
     projectDir: string;
     messages: ChatMessage[];
-    sessionPolicy: SessionPolicy;
     workingState: AgentWorkingState;
     perf: HarnessPerfMetrics;
     getProvider: () => ProviderId;
@@ -585,7 +565,6 @@ async function handleSlash(
       }
       const id = slugify(arg);
       ctx.harness.workflowId = id;
-      ctx.sessionPolicy.workflowId = id;
       ctx.harness.ledger?.setWorkflowId(id);
       printPhase(`workflow → ${id}`);
       return;
@@ -593,14 +572,12 @@ async function handleSlash(
     case "scope": {
       if (!arg || arg === "clear") {
         ctx.harness.scopeGlobs = [];
-        ctx.sessionPolicy.scope = [];
         printMuted("scope cleared (all paths allowed by other gates)");
         console.log();
         return;
       }
       const globs = arg.split(/\s+/).map(normalizeScopeGlob);
       ctx.harness.scopeGlobs = globs;
-      ctx.sessionPolicy.scope = globs;
       printPhase(`scope → ${globs.join(", ")}`);
       ctx.harness.ledger?.record({
         kind: "session",
@@ -612,8 +589,6 @@ async function handleSlash(
     }
     case "allow-main": {
       ctx.harness.allowMainWrites = true;
-      ctx.sessionPolicy.branchPolicy.allowMainWrites = true;
-      refreshBranchPolicy(ctx.sessionPolicy);
       printPhase(
         "allow-main ON — product writes permitted on main/master this session",
         "warn"
@@ -649,7 +624,6 @@ async function handleSlash(
       const title = arg || "research";
       ctx.harness.specDir = ensureSpecDir(ctx.projectDir, title);
       ctx.harness.workflowId = slugify(title);
-      ctx.sessionPolicy.workflowId = ctx.harness.workflowId;
       ctx.harness.ledger?.setWorkflowId(ctx.harness.workflowId);
       ctx.harness.phase = "research";
       ctx.harness.planApproved = false;
@@ -719,7 +693,7 @@ async function handleSlash(
       };
     }
     case "finish": {
-      const full = rest.includes("--full") || /\b--full\b/.test(arg);
+      const full = rest.includes("--full");
       ctx.harness.phase = "finish";
       ctx.harness.activeSkill = "spectre-finish";
       ctx.harness.ledger?.setPhase("finish");
@@ -769,7 +743,6 @@ async function handleSlash(
     case "permission": {
       if (arg === "cautious" || arg === "balanced" || arg === "autopilot") {
         ctx.permissions.setPreset(arg);
-        ctx.sessionPolicy.preset = arg;
         printPhase(`preset → ${arg}`);
         return;
       }

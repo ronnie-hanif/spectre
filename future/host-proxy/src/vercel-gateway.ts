@@ -24,15 +24,6 @@ export interface VercelRouteOptions {
   // Only route to providers that won't train on your prompts.
   // Relevant for Spectre because it sends actual user code to the LLM.
   disallowPromptTraining?: boolean;
-
-  // Only route to HIPAA BAA-covered providers (Enterprise).
-  hipaaCompliant?: boolean;
-
-  // Automatic fallback: if primary model fails, try these in order.
-  fallbackModels?: string[];
-
-  // Budget cap in USD cents for this request (gateway enforces hard limit).
-  maxSpendCents?: number;
 }
 
 // Gateway model format: "provider/model-name"
@@ -218,27 +209,6 @@ export class VercelGatewayAdapter {
     }
     if (routeOpts.disallowPromptTraining) {
       body.vercel = { ...(body.vercel as object ?? {}), disallowPromptTraining: true };
-    }
-    if (routeOpts.hipaaCompliant) {
-      body.vercel = { ...(body.vercel as object ?? {}), hipaa: true };
-    }
-
-    // ── Fallback chain ────────────────────────────────────────────────────
-    // If the primary model fails, the gateway automatically tries the next.
-    // Spectre uses this to keep sessions alive during provider outages.
-    if (routeOpts.fallbackModels && routeOpts.fallbackModels.length > 0) {
-      body.vercel = {
-        ...(body.vercel as object ?? {}),
-        fallbackModels: routeOpts.fallbackModels,
-      };
-    }
-
-    // ── Budget enforcement ────────────────────────────────────────────────
-    if (routeOpts.maxSpendCents) {
-      body.vercel = {
-        ...(body.vercel as object ?? {}),
-        maxSpendCents: routeOpts.maxSpendCents,
-      };
     }
 
     const start = Date.now();

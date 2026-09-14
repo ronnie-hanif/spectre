@@ -19,31 +19,6 @@ export interface SpectreRules {
 
   // Semgrep rule IDs to suppress entirely for this project
   suppressRules?: string[];
-
-  // Extra Semgrep rule paths to load on top of the defaults
-  extraRules?: string[];
-
-  // Secrets: custom patterns to detect beyond the defaults
-  secretPatterns?: Array<{
-    label: string;
-    pattern: string; // regex string
-  }>;
-
-  // Auth requirements
-  auth?: {
-    requireBcrypt?: boolean;       // flag plain hash usage
-    requireJwtExpiry?: boolean;    // flag jwt.sign without expiresIn
-    requireHttpsOnly?: boolean;    // flag http:// URLs in fetch/axios calls
-  };
-
-  // HTTP headers that must be present in server responses
-  requiredHeaders?: string[];
-
-  // Paths to exclude from all scanning (gitignore-style globs)
-  exclude?: string[];
-
-  // Custom message shown to developer when deploy is blocked
-  blockMessage?: string;
 }
 
 // ─── Default rules (safe baseline) ───────────────────────────────────────────
@@ -54,15 +29,6 @@ export const DEFAULT_RULES: SpectreRules = {
   bannedPackages: [],
   requiredPackages: [],
   suppressRules: [],
-  extraRules: [],
-  secretPatterns: [],
-  auth: {
-    requireBcrypt: true,
-    requireJwtExpiry: true,
-    requireHttpsOnly: false,
-  },
-  requiredHeaders: ["Content-Security-Policy", "X-Frame-Options"],
-  exclude: ["**/node_modules/**", "**/dist/**", "**/.next/**"],
 };
 
 // ─── Rules loader ─────────────────────────────────────────────────────────────
@@ -89,7 +55,7 @@ export class SpectreRulesLoader {
       if (fs.existsSync(filepath)) {
         const raw = fs.readFileSync(filepath, "utf-8");
         const parsed = yaml.load(raw) as Partial<SpectreRules>;
-        this.rules = this.merge(DEFAULT_RULES, parsed);
+        this.rules = { ...DEFAULT_RULES, ...parsed };
         return this.rules;
       }
     }
@@ -128,36 +94,9 @@ export class SpectreRulesLoader {
     return { active, suppressed, blocked };
   }
 
-  // ── Validate package.json against banned/required lists ───────────────────
-
-  auditPackages(packageJsonPath: string): {
-    bannedFound: string[];
-    requiredMissing: string[];
-  } {
-    if (!fs.existsSync(packageJsonPath)) {
-      return { bannedFound: [], requiredMissing: [] };
-    }
-
-    const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
-    const all = new Set([
-      ...Object.keys(pkg.dependencies ?? {}),
-      ...Object.keys(pkg.devDependencies ?? {}),
-    ]);
-
-    const bannedFound = (this.rules.bannedPackages ?? []).filter((b) =>
-      all.has(b)
-    );
-
-    const requiredMissing = (this.rules.requiredPackages ?? []).filter(
-      (r) => !all.has(r)
-    );
-
-    return { bannedFound, requiredMissing };
-  }
-
   // ── Generate a default .spectrerules file for a project ───────────────────
 
-  static generateDefault(projectDir: string, framework?: string): string {
+  static generateDefault(framework?: string): string {
     const extras = framework === "express"
       ? `\nrequiredPackages:\n  - helmet\n  - bcrypt\n  - express-rate-limit\n`
       : framework === "next"
@@ -185,60 +124,10 @@ ${extras ? "" : "requiredPackages: []\n"}#  - helmet
 ${extras}# Suppress specific Semgrep rule IDs for this project
 suppressRules: []
 #  - spectre.jwt-no-expiry   # example: we handle expiry elsewhere
-
-# Auth requirements
-auth:
-  requireBcrypt: true
-  requireJwtExpiry: true
-  requireHttpsOnly: false
-
-# HTTP headers that must appear in server responses
-requiredHeaders:
-  - Content-Security-Policy
-  - X-Frame-Options
-
-# Paths excluded from all scanning
-exclude:
-  - "**/node_modules/**"
-  - "**/dist/**"
-  - "**/.next/**"
-  - "**/coverage/**"
-
-# Message shown when deploy is blocked
-blockMessage: |
-  Deploy blocked by Spectre security policy.
-  Fix the issues above and run \`spectre report\` to verify.
 `;
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
-
-  private merge(
-    defaults: SpectreRules,
-    overrides: Partial<SpectreRules>
-  ): SpectreRules {
-    return {
-      ...defaults,
-      ...overrides,
-      auth: { ...defaults.auth, ...(overrides.auth ?? {}) },
-      bannedPackages: [
-        ...(defaults.bannedPackages ?? []),
-        ...(overrides.bannedPackages ?? []),
-      ],
-      requiredPackages: [
-        ...(defaults.requiredPackages ?? []),
-        ...(overrides.requiredPackages ?? []),
-      ],
-      suppressRules: [
-        ...(defaults.suppressRules ?? []),
-        ...(overrides.suppressRules ?? []),
-      ],
-      exclude: [
-        ...(defaults.exclude ?? []),
-        ...(overrides.exclude ?? []),
-      ],
-    };
-  }
 
   private severityGte(a: Severity, b: Severity): boolean {
     const order: Record<Severity, number> = {
@@ -246,4 +135,14 @@ blockMessage: |
     };
     return order[a] >= order[b];
   }
+}
+
+/** Load a project's rules and apply them to findings in one call. */
+export function applyProjectRules(
+  projectDir: string,
+  findings: Finding[]
+): { active: Finding[]; suppressed: Finding[]; blocked: boolean } {
+  const loader = new SpectreRulesLoader(projectDir);
+  loader.load();
+  return loader.applyToFindings(findings);
 }

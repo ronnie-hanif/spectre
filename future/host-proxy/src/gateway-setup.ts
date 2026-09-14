@@ -3,7 +3,7 @@ import * as path from "path";
 import * as os from "os";
 import chalk from "chalk";
 import ora from "ora";
-import { select, confirm, textInput, keyHints, numberSelect } from "../../tui/src/keys";
+import { select, confirm, textInput } from "../../tui/src/keys";
 import {
   VercelGatewayCredential,
   VercelRouteOptions,
@@ -202,17 +202,6 @@ export async function selectModelMode(): Promise<import("./model-router").ModelM
   return mode ?? "auto";
 }
 
-// ─── Runtime advanced-mode picker ─────────────────────────────────────────────
-// Called at session start when modelMode === "advanced". Lets the end user
-// choose which model this session runs on, from what's actually available.
-
-export async function pickSessionModel(
-  cred: VercelGatewayCredential
-): Promise<string | null> {
-  console.log();
-  console.log("  " + chalk.hex("#888780")("Choose a model for this session"));
-  return browseGatewayModels(cred);
-}
 // Interactive list of gateway models — lets the user pick their default.
 
 export async function browseGatewayModels(

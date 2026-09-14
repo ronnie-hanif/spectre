@@ -49,6 +49,3 @@ export function logoFor(style: LogoStyle = "auto"): string {
       return LOGO_ANSI_SHADOW;
   }
 }
-
-/** @deprecated Use LOGO_ANSI_SHADOW / logoFor() */
-export const SPECTRE_LOGO = LOGO_ANSI_SHADOW;

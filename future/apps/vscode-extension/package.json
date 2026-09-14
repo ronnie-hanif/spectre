@@ -55,26 +55,6 @@
           "group": "inline"
         }
       ]
-    },
-    "configuration": {
-      "title": "Spectre",
-      "properties": {
-        "spectre.model": {
-          "type": "string",
-          "default": "claude-sonnet-4-20250514",
-          "description": "LLM model to use for code generation and fixes"
-        },
-        "spectre.sandboxMemoryMb": {
-          "type": "number",
-          "default": 512,
-          "description": "Sandbox memory limit in MB"
-        },
-        "spectre.autoStartOnOpen": {
-          "type": "boolean",
-          "default": false,
-          "description": "Automatically start a Spectre session when a workspace is opened"
-        }
-      }
     }
   },
   "scripts": {

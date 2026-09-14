@@ -72,14 +72,6 @@ export class RunLedger {
     });
   }
 
-  get workflowId(): string {
-    return this.manifest.workflow_id;
-  }
-
-  get runId(): string {
-    return this.manifest.run_id;
-  }
-
   get policyVersion(): string {
     return this.manifest.policy_version;
   }

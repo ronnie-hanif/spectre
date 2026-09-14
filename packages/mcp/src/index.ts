@@ -34,7 +34,7 @@ import {
 import * as path from "path";
 import * as fs from "fs";
 import { scanFile, defaultRulesDir } from "@spectre-agent/scanner";
-import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { applyProjectRules } from "@spectre-agent/rules";
 import { runDeployGate } from "@spectre-agent/deploy-gate";
 
 const projectDir = process.cwd();
@@ -110,9 +110,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       const result = scanFile(filePath, defaultRulesDir());
-      const rulesLoader = new SpectreRulesLoader(projectDir);
-      rulesLoader.load();
-      const { active } = rulesLoader.applyToFindings(result.findings);
+      const { active } = applyProjectRules(projectDir, result.findings);
 
       if (active.length === 0) {
         return {

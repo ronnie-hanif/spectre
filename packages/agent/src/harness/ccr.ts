@@ -94,7 +94,7 @@ export function compressToolOutput(
     kind = "json";
     compressed = compressJson(output, budget);
   } else {
-    compressed = compressText(output, budget);
+    compressed = truncateHard(output, budget);
   }
 
   let body = compressed;
@@ -147,19 +147,6 @@ export function retrieveCached(runDir: string, cacheId: string): string | null {
   const file = path.join(runDir, "tool-cache", `${safe}.txt`);
   if (!fs.existsSync(file)) return null;
   return fs.readFileSync(file, "utf8");
-}
-
-export function listCached(runDir: string): Array<{ id: string; bytes: number }> {
-  const dir = path.join(runDir, "tool-cache");
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith(".txt"))
-    .map((f) => {
-      const id = f.replace(/\.txt$/, "");
-      const st = fs.statSync(path.join(dir, f));
-      return { id, bytes: st.size };
-    });
 }
 
 function storeOriginal(runDir: string, original: string, toolCallId?: string): string {
@@ -298,12 +285,8 @@ function compressJson(output: string, budget: number): string {
     }
     return truncateHard(compact, budget);
   } catch {
-    return compressText(output, budget);
+    return truncateHard(output, budget);
   }
-}
-
-function compressText(output: string, budget: number): string {
-  return truncateHard(output, budget);
 }
 
 function compressLines(output: string, maxLines: number, budget: number): string {

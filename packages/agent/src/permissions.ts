@@ -6,45 +6,6 @@ import {
   type ChangeRisk,
 } from "./harness/change-risk";
 
-export type PermissionRules = Record<ToolName, PermissionEffect>;
-
-/**
- * Base preset rules. write/edit are further refined by change-risk classification
- * in decide() so docs/tests stay cheap while auth stays ask where policy requires.
- */
-export const PRESET_RULES: Record<PermissionPreset, PermissionRules> = {
-  cautious: {
-    read: "allow",
-    grep: "allow",
-    glob: "allow",
-    scan: "allow",
-    retrieve: "allow",
-    write: "ask",
-    edit: "ask",
-    bash: "ask",
-  },
-  balanced: {
-    read: "allow",
-    grep: "allow",
-    glob: "allow",
-    scan: "allow",
-    retrieve: "allow",
-    write: "ask",
-    edit: "ask",
-    bash: "ask",
-  },
-  autopilot: {
-    read: "allow",
-    grep: "allow",
-    glob: "allow",
-    scan: "allow",
-    retrieve: "allow",
-    write: "allow",
-    edit: "allow",
-    bash: "allow",
-  },
-};
-
 export const PRESET_LABELS: Record<PermissionPreset, string> = {
   cautious: "Cautious — read freely; confirm medium/high-risk edits and shell",
   balanced: "Balanced — low/medium edits free; confirm high-risk + unsafe shell",
@@ -62,13 +23,11 @@ export interface EffectDecision {
 
 export class PermissionManager {
   preset: PermissionPreset;
-  rules: PermissionRules;
   /** Session-level always-allow patterns: `${tool}:${pattern}` */
   private sessionAllow = new Set<string>();
 
   constructor(preset: PermissionPreset) {
     this.preset = preset;
-    this.rules = { ...PRESET_RULES[preset] };
   }
 
   decide(tool: ToolName, detail: string): EffectDecision {
@@ -100,7 +59,8 @@ export class PermissionManager {
       };
     }
 
-    return { effect: this.rules[tool] ?? "ask" };
+    // read/grep/glob/scan/retrieve are read-only — always allowed.
+    return { effect: "allow" };
   }
 
   effectFor(tool: ToolName, detail: string): PermissionEffect {
@@ -114,6 +74,5 @@ export class PermissionManager {
 
   setPreset(preset: PermissionPreset): void {
     this.preset = preset;
-    this.rules = { ...PRESET_RULES[preset] };
   }
 }

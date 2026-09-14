@@ -2,7 +2,7 @@ import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 import { defaultRulesDir, collectScannableFiles, scanFiles } from "@spectre-agent/scanner";
-import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { applyProjectRules } from "@spectre-agent/rules";
 
 export interface VerifyEvidence {
   scan: {
@@ -33,12 +33,6 @@ function detectTypecheckCommand(projectDir: string): string | null {
       const scripts = pkg.scripts ?? {};
       if (scripts.typecheck) return "npm run typecheck";
       if (scripts["type-check"]) return "npm run type-check";
-      if (fs.existsSync(path.join(projectDir, "pnpm-lock.yaml")) && scripts.typecheck) {
-        return "pnpm typecheck";
-      }
-      if (fs.existsSync(path.join(projectDir, "pnpm-workspace.yaml"))) {
-        if (scripts.typecheck) return "pnpm typecheck";
-      }
       if (fs.existsSync(path.join(projectDir, "tsconfig.json"))) {
         return "npx tsc --noEmit -p tsconfig.json";
       }
@@ -69,9 +63,7 @@ function runScanEvidence(projectDir: string, target?: string): VerifyEvidence["s
   }
   const results = scanFiles(files, defaultRulesDir());
   const raw = results.flatMap((r) => r.findings);
-  const loader = new SpectreRulesLoader(projectDir);
-  loader.load();
-  const { active } = loader.applyToFindings(raw);
+  const { active } = applyProjectRules(projectDir, raw);
   const critical = active.filter((f) => f.severity === "critical").length;
   const warning = active.filter((f) => f.severity === "warning").length;
   const info = active.filter((f) => f.severity === "info").length;

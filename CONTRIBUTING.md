@@ -78,8 +78,7 @@ Write a test alongside the rule in `packages/scanner/rules/__tests__/`.
 ## Pull request checklist
 
 - [ ] Tests pass (`pnpm test`)
-- [ ] Types check (`pnpm typecheck`)
-- [ ] Lint passes (`pnpm lint`)
+- [ ] Types check (`pnpm build` — each package compiles with `tsc`)
 - [ ] New scanner rules include test cases
 - [ ] Security-sensitive changes include a threat model note in the PR description
 - [ ] No secrets in committed files (CI enforces this, but double-check)

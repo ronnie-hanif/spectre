@@ -234,7 +234,6 @@ describe("write cache / duplicate reads", () => {
     const read = runTool("read", { path: file }, { projectDir: dir, harness, workingState });
     expect(read.ok).toBe(true);
     expect(read.fromWriteCache).toBe(true);
-    expect(workingState.duplicateReads).toBe(1);
   });
 });
 

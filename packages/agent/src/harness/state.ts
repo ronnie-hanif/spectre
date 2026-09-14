@@ -78,10 +78,6 @@ export function ensureSpecDir(projectDir: string, title: string): string {
   return rel;
 }
 
-export function resolveSpecPath(projectDir: string, specDir: string, file: string): string {
-  return path.join(projectDir, specDir, file);
-}
-
 /** Paths allowed for write/edit during research/plan phases. */
 export function isPlanningArtifact(projectDir: string, filePath: string): boolean {
   const resolved = path.isAbsolute(filePath)

@@ -2,13 +2,12 @@ import * as fs from "fs";
 import * as path from "path";
 import { runTypecheckEvidence, runVerify, type VerifyEvidence } from "./verify";
 import { defaultRulesDir, scanFiles } from "@spectre-agent/scanner";
-import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { applyProjectRules } from "@spectre-agent/rules";
 
 export interface VerifyPlan {
   mode: "changed" | "full";
   scanFiles: string[];
   runTypecheck: boolean;
-  runTests: boolean;
   reason: string;
 }
 
@@ -26,7 +25,6 @@ export function planVerification(
       mode: "full",
       scanFiles: [],
       runTypecheck: true,
-      runTests: false,
       reason: opts.full ? "explicit --full" : "no changed-file list — full verify",
     };
   }
@@ -42,7 +40,6 @@ export function planVerification(
     mode: "changed",
     scanFiles: scanTargets,
     runTypecheck: needsTypecheck,
-    runTests: false,
     reason: `changed-file plan (${changedFiles.length} file(s))`,
   };
 }
@@ -83,9 +80,7 @@ export function runPlannedVerify(
   } else {
     const results = scanFiles(existing, defaultRulesDir());
     const raw = results.flatMap((r) => r.findings);
-    const loader = new SpectreRulesLoader(projectDir);
-    loader.load();
-    const { active } = loader.applyToFindings(raw);
+    const { active } = applyProjectRules(projectDir, raw);
     const critical = active.filter((f) => f.severity === "critical").length;
     const warning = active.filter((f) => f.severity === "warning").length;
     const info = active.filter((f) => f.severity === "info").length;

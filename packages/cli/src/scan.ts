@@ -4,6 +4,7 @@ import chalk from "chalk";
 import type { Finding, Severity } from "@spectre-agent/shared";
 import { collectScannableFiles, defaultRulesDir, getStagedFiles, scanFile, scanFiles } from "@spectre-agent/scanner";
 import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { SEVERITY_COLOR, SEVERITY_ORDER, severityGte } from "./severity";
 
 // ─── spectre scan <path> ──────────────────────────────────────────────────────
 // Spec §6.1: Semgrep rules + secret detector. Prints findings, exits 1 when
@@ -19,16 +20,7 @@ export interface ScanOptions {
   /** Write results JSON to this file (map: repo-relative path → { findings }). */
   output?: string;
   blockOn?: Severity;
-  quiet?: boolean;
 }
-
-const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
-
-const SEVERITY_COLOR: Record<Severity, (s: string) => string> = {
-  critical: chalk.red,
-  warning: chalk.yellow,
-  info: chalk.dim,
-};
 
 export async function runScan(targetPath: string = ".", opts: ScanOptions = {}): Promise<number> {
   const projectDir = path.resolve(targetPath);
@@ -50,7 +42,7 @@ export async function runScan(targetPath: string = ".", opts: ScanOptions = {}):
   const fileCount = listedFiles?.length ?? collectScannableFiles(projectDir).length;
 
   if (listedFiles && fileCount === 0) {
-    if (!opts.quiet) console.log(chalk.dim("  No files to scan."));
+    console.log(chalk.dim("  No files to scan."));
     writeJsonIfRequested(opts, projectDir, []);
     console.log(chalk.green("  ✓ spectre: clean"));
     return 0;
@@ -146,11 +138,6 @@ function writeJsonIfRequested(
 ): void {
   if (!opts.output) return;
   fs.writeFileSync(opts.output, JSON.stringify(toResultsMap(projectDir, results), null, 2));
-}
-
-function severityGte(a: Severity, b: Severity): boolean {
-  const order: Record<Severity, number> = { critical: 3, warning: 2, info: 1 };
-  return order[a] >= order[b];
 }
 
 function countBySeverity(findings: Finding[]): Record<Severity, number> {

@@ -1,21 +1,14 @@
 import * as path from "path";
 import chalk from "chalk";
-import type { Finding, ScanResult, Severity } from "@spectre-agent/shared";
+import type { ScanResult } from "@spectre-agent/shared";
 import { ScannerDaemon, defaultRulesDir } from "@spectre-agent/scanner";
 import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { SEVERITY_COLOR, SEVERITY_ORDER } from "./severity";
 
 // ─── spectre watch [path] ─────────────────────────────────────────────────────
 // Spec §6.6: the "launch Spectre and start working" session. Scans the
 // workspace once, then rescans files as they're written — streaming only NEW
 // findings. Advisory only: never blocks, no exit-code contract.
-
-const SEVERITY_ORDER: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
-
-const SEVERITY_COLOR: Record<Severity, (s: string) => string> = {
-  critical: chalk.red,
-  warning: chalk.yellow,
-  info: chalk.dim,
-};
 
 export async function runWatch(targetPath: string = "."): Promise<void> {
   const projectDir = path.resolve(targetPath);

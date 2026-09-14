@@ -1,5 +1,4 @@
 import * as crypto from "crypto";
-import * as readline from "readline";
 import chalk from "chalk";
 import { ProviderName } from "../../host-proxy/src/credentials";
 import { ProviderAdapter, PROVIDER_CONFIGS } from "../../host-proxy/src/providers";
@@ -8,7 +7,6 @@ import { ScannerDaemon } from "../../scanner/src/daemon";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import * as crypto from "crypto";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -259,47 +257,6 @@ export class ModelArena {
     console.log();
   }
 
-  // ── Interactive arena prompt ──────────────────────────────────────────────
-
-  static async promptArenaSetup(
-    connectedProviders: ProviderName[]
-  ): Promise<{ providerA: ProviderName; providerB: ProviderName } | null> {
-    if (connectedProviders.length < 2) {
-      console.log(
-        chalk.hex("#E24B4A")("  Arena requires at least 2 connected providers.") +
-        chalk.hex("#888780")(" Run `spectre auth add` to connect more.")
-      );
-      return null;
-    }
-
-    console.log();
-    console.log("  " + chalk.hex("#888780")("Available providers:"));
-    connectedProviders.forEach((p, i) => {
-      console.log(
-        "  " + chalk.hex("#5F5E5A")(`${i + 1}.`) +
-        "  " + chalk.hex("#F1EFE8")(PROVIDER_CONFIGS[p].displayName)
-      );
-    });
-    console.log();
-
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    const ask = (q: string) => new Promise<string>((res) => rl.question("  " + q, res));
-
-    const aIdx = parseInt(await ask("Provider A (number): ")) - 1;
-    const bIdx = parseInt(await ask("Provider B (number): ")) - 1;
-    rl.close();
-
-    const providerA = connectedProviders[aIdx];
-    const providerB = connectedProviders[bIdx];
-
-    if (!providerA || !providerB || providerA === providerB) {
-      console.log(chalk.hex("#E24B4A")("  Invalid selection."));
-      return null;
-    }
-
-    return { providerA, providerB };
-  }
-
   private extractCode(response: string): string {
     const fenced = response.match(/```(?:\w+\n)?([\s\S]*?)```/);
     return fenced ? fenced[1].trim() : response.trim();
@@ -318,36 +275,4 @@ export class ModelArena {
     clearInterval(timer);
     process.stdout.write("\r  " + chalk.hex("#1D9E75")("✓") + " " + chalk.hex("#888780")(msg) + "\n");
   }
-}
-
-// ── Updated setup using key-driven select ─────────────────────────────────────
-// Import this instead of the static method above for key-driven UX
-
-export async function promptArenaSetupKeys(
-  connectedProviders: ProviderName[]
-): Promise<{ providerA: ProviderName; providerB: ProviderName } | null> {
-  const { select } = await import("../../cli/src/keys");
-
-  if (connectedProviders.length < 2) {
-    const chalk = (await import("chalk")).default;
-    console.log(chalk.hex("#E24B4A")("  Arena requires 2+ connected providers. Run `spectre auth add`."));
-    return null;
-  }
-
-  const options = connectedProviders.map(p => ({
-    label: PROVIDER_CONFIGS[p].displayName,
-    hint: PROVIDER_CONFIGS[p].defaultModel,
-    value: p,
-  }));
-
-  const providerA = await select(options, { title: "Provider A" });
-  if (!providerA) return null;
-
-  const providerB = await select(
-    options.filter(o => o.value !== providerA),
-    { title: "Provider B" }
-  );
-  if (!providerB) return null;
-
-  return { providerA, providerB };
 }

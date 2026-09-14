@@ -357,42 +357,6 @@ export async function diffPrompt(opts: {
   }
 }
 
-// ─── Auth method selector ─────────────────────────────────────────────────────
-// Numbered list with single-keypress selection for provider/method choice.
-
-export async function numberSelect<T>(
-  items: Array<{ label: string; hint?: string; value: T }>,
-  title?: string
-): Promise<T | null> {
-  if (title) console.log("  " + chalk.hex("#888780")(title));
-  console.log();
-  items.forEach((item, i) => {
-    console.log(
-      "  " + chalk.hex("#5F5E5A")(`${i + 1}`) +
-      "  " + chalk.hex("#F1EFE8")(item.label) +
-      (item.hint ? "  " + chalk.hex("#5F5E5A")(item.hint) : "")
-    );
-  });
-  console.log();
-  process.stdout.write("  " + chalk.hex("#5F5E5A")("Press a number  q  cancel") + "  ");
-
-  while (true) {
-    const key = await readKey();
-    const n = parseInt(key.name);
-
-    if (!isNaN(n) && n >= 1 && n <= items.length) {
-      process.stdout.write("\r\x1B[2K");
-      console.log("  " + chalk.hex("#1D9E75")("❯") + "  " + chalk.hex("#F1EFE8")(items[n - 1].label));
-      return items[n - 1].value;
-    }
-    if (key.name === "q" || key.name === "escape" || key.name === "ctrl-c") {
-      process.stdout.write("\r\x1B[2K");
-      if (key.name === "ctrl-c") process.exit(0);
-      return null;
-    }
-  }
-}
-
 // ─── Text input ───────────────────────────────────────────────────────────────
 // Full readline-style input with Ctrl+U clear, Ctrl+W word-delete, history.
 // Used for free-text prompts (API key entry, prompt text for arena, etc.)

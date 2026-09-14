@@ -3,6 +3,7 @@ import * as path from "path";
 import chalk from "chalk";
 import ora from "ora";
 import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { mergeJsonConfig, opencodeConfigPath } from "./guard";
 
 // ─── spectre init ──────────────────────────────────────────────────────────────
 // Zero-Docker setup path. Works with Claude Code, OpenCode, and Conductor.
@@ -43,7 +44,7 @@ export async function runInit(projectDir: string = process.cwd()): Promise<void>
     tasks.push({
       label: ".spectrerules",
       fn: () => {
-        const content = SpectreRulesLoader.generateDefault(projectDir, framework);
+        const content = SpectreRulesLoader.generateDefault(framework);
         fs.writeFileSync(rulesPath, content);
       },
     });
@@ -242,39 +243,18 @@ function generateClaudeSettings(): object {
 }
 
 function patchOpenCodeConfig(projectDir: string): void {
-  const configPath =
-    fs.existsSync(path.join(projectDir, "opencode.json"))
-      ? path.join(projectDir, "opencode.json")
-      : path.join(projectDir, ".opencode", "opencode.json");
-
-  let config: any = {};
-  if (fs.existsSync(configPath)) {
-    const raw = fs.readFileSync(configPath, "utf-8");
-    try {
-      config = JSON.parse(raw);
-    } catch {
-      // Never clobber an unparseable (possibly JSONC) config — bail out loudly.
-      throw new Error(`Could not parse ${configPath} — refusing to modify it. Merge the Spectre plugin into it manually.`);
-    }
-  }
-
-  // Add Spectre plugin
-  config.plugin = [
-    ...(config.plugin ?? []).filter((p: string) => p !== "@spectre-agent/opencode-plugin"),
-    "@spectre-agent/opencode-plugin",
-  ];
-
-  // Add Spectre MCP server
-  config.mcp = {
-    ...(config.mcp ?? {}),
-    spectre: {
-      type: "local",
-      command: ["npx", "@spectre-agent/mcp"],
-    },
-  };
-
-  fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
+  mergeJsonConfig(opencodeConfigPath(projectDir), (cfg) => {
+    cfg.plugin = [
+      ...(Array.isArray(cfg.plugin) ? cfg.plugin : []).filter(
+        (p: string) => p !== "@spectre-agent/opencode-plugin"
+      ),
+      "@spectre-agent/opencode-plugin",
+    ];
+    cfg.mcp = {
+      ...(cfg.mcp ?? {}),
+      spectre: { type: "local", command: ["npx", "@spectre-agent/mcp"] },
+    };
+  });
 }
 
 function generateDependabot(hasNpm: boolean): string {

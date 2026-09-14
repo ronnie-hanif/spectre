@@ -1,5 +1,4 @@
 import { spawnSync } from "child_process";
-import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import type { Finding, ScanResult, Severity } from "@spectre-agent/shared";
@@ -184,18 +183,15 @@ function runSemgrep(target: string, rulesDir: string): Finding[] {
   }
 
   return (parsed.results ?? []).map((r: any): Finding => ({
-    id: crypto.randomBytes(4).toString("hex"),
     // Trust semgrep's own path over the scan target — they diverge when the
     // target is a directory.
     file: r.path ? path.resolve(r.path) : target,
     line: r.start?.line ?? 0,
-    column: r.start?.col ?? 0,
     rule: normalizeCheckId(r.check_id),
     severity: mapSemgrepSeverity(r.extra?.severity),
     title: r.extra?.message?.trim() ?? r.check_id,
     description: buildDescription(r),
     fix: r.extra?.metadata?.fix ?? "Review and remediate manually",
-    fixPrompt: buildFixPrompt(r, r.path ?? target),
     cwe: r.extra?.metadata?.cwe,
     owasp: r.extra?.metadata?.owasp,
   }));
@@ -281,10 +277,8 @@ export function detectSecretsInContent(content: string, filePath: string): Secre
 function secretToFinding(s: SecretFinding, filePath: string): Finding {
   const label = s.type.replace(/_/g, " ");
   return {
-    id: crypto.randomBytes(4).toString("hex"),
     file: filePath,
     line: s.line,
-    column: 0,
     rule: `secret.${s.type}`,
     severity: "critical",
     title: `Secret detected: ${label}`,
@@ -293,7 +287,6 @@ function secretToFinding(s: SecretFinding, filePath: string): Finding {
       `If this is committed, it will be permanently visible in your git history — ` +
       `even if you delete it later. Rotate this credential immediately.`,
     fix: s.fix,
-    fixPrompt: `Move the hardcoded ${label} on line ${s.line} to process.env and add it to .gitignore`,
     cwe: "CWE-798",
     owasp: "A07:2021 Identification and Authentication Failures",
   };
@@ -325,13 +318,6 @@ function buildDescription(r: any): string {
   const msg = r.extra?.message ?? "";
   const impact = r.extra?.metadata?.impact ?? "";
   return [msg, impact].filter(Boolean).join(" — ");
-}
-
-function buildFixPrompt(r: any, filePath: string): string {
-  const shortPath = path.basename(filePath);
-  const line = r.start?.line ?? "?";
-  const rule = r.check_id ?? "issue";
-  return `Fix the ${rule} security issue on line ${line} of ${shortPath}`;
 }
 
 function isScannableExtension(filePath: string): boolean {

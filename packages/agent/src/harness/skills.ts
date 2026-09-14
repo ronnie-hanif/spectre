@@ -5,7 +5,6 @@ export interface Skill {
   name: string;
   description: string;
   body: string;
-  userInvocable: boolean;
 }
 
 function skillsRoot(): string {
@@ -55,7 +54,6 @@ export function loadSkills(): Skill[] {
       name: meta.name || dir,
       description: (meta.description || "").trim(),
       body,
-      userInvocable: meta["user-invocable"] === "true",
     });
   }
   return skills;
@@ -75,8 +73,4 @@ export function formatSkillForPrompt(skill: Skill): string {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-export function listInvocableSkills(): Skill[] {
-  return loadSkills().filter((s) => s.userInvocable);
 }

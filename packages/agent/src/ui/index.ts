@@ -1,4 +1,4 @@
-import * as readline from "readline";
+import * as readline from "readline/promises";
 import chalk from "chalk";
 import type { PermissionPreset } from "@spectre-agent/shared";
 import { rule, statusDot, theme, type StatusKind } from "./theme";
@@ -6,7 +6,6 @@ import {
   LOGO_ANSI_SHADOW,
   LOGO_SLANT,
   LOGO_SMALL,
-  SPECTRE_LOGO,
   SPECTRE_VERSION,
   logoFor,
   pickLogoStyle,
@@ -18,7 +17,6 @@ export {
   LOGO_ANSI_SHADOW,
   LOGO_SLANT,
   LOGO_SMALL,
-  SPECTRE_LOGO,
   SPECTRE_VERSION,
   logoFor,
   pickLogoStyle,
@@ -56,9 +54,7 @@ export function createRl(): readline.Interface {
 }
 
 export function question(rl: readline.Interface, prompt: string): Promise<string> {
-  return new Promise((resolve) => {
-    rl.question(prompt, (answer) => resolve(answer));
-  });
+  return rl.question(prompt);
 }
 
 export function userPromptText(): string {

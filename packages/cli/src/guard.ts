@@ -69,7 +69,7 @@ function parseJsonFile(filePath: string): any {
  * Merge a key-set into a JSON(C) config file (idempotent). NEVER clobbers:
  * if the existing file can't be parsed, this throws instead of wiping it.
  */
-function mergeJsonConfig(filePath: string, merge: (cfg: any) => void): void {
+export function mergeJsonConfig(filePath: string, merge: (cfg: any) => void): void {
   let cfg: any = {};
   if (fs.existsSync(filePath)) {
     cfg = parseJsonFile(filePath); // throws on unparseable content — safe
@@ -79,7 +79,7 @@ function mergeJsonConfig(filePath: string, merge: (cfg: any) => void): void {
   fs.writeFileSync(filePath, JSON.stringify(cfg, null, 2) + "\n", "utf-8");
 }
 
-function opencodeConfigPath(projectDir: string): string {
+export function opencodeConfigPath(projectDir: string): string {
   if (fs.existsSync(path.join(projectDir, "opencode.json"))) {
     return path.join(projectDir, "opencode.json");
   }
@@ -91,7 +91,6 @@ function opencodeConfigPath(projectDir: string): string {
 
 export interface GuardOptions {
   dryRun?: boolean;
-  agentArgs?: string[];
 }
 
 export async function runGuard(
@@ -174,7 +173,7 @@ export async function runGuard(
 
   if (opts.dryRun) {
     for (const s of steps) console.log("  • " + chalk.dim(s.label));
-    console.log("  • " + chalk.dim(`spawn: ${binPath} ${(opts.agentArgs ?? []).join(" ")} (cwd: ${projectDir})`));
+    console.log("  • " + chalk.dim(`spawn: ${binPath} (cwd: ${projectDir})`));
     console.log();
     return 0;
   }
@@ -193,7 +192,7 @@ export async function runGuard(
   console.log();
 
   // ── Spawn the agent ──────────────────────────────────────────────────────
-  const child = spawn(binPath, opts.agentArgs ?? [], {
+  const child = spawn(binPath, [], {
     cwd: projectDir,
     stdio: "inherit",
     env: process.env,

@@ -19,10 +19,6 @@ export interface ProviderConfig {
   defaultModel: string;
   models: string[];
   baseUrl: string;
-  supportsOAuth: boolean;
-  supportsBYOK: boolean;
-  supportsLocal: boolean;
-  supportsOIDC?: boolean;
 }
 
 export const PROVIDER_CONFIGS: Record<ProviderName, ProviderConfig> = {
@@ -30,50 +26,43 @@ export const PROVIDER_CONFIGS: Record<ProviderName, ProviderConfig> = {
     name: "anthropic", displayName: "Anthropic",
     defaultModel: "claude-sonnet-4-20250514",
     models: ["claude-opus-4-20250514", "claude-sonnet-4-20250514", "claude-haiku-4-5-20251001"],
-    baseUrl: "https://api.anthropic.com",
-    supportsOAuth: false, supportsBYOK: true, supportsLocal: false,
+    baseUrl: "https://api.anthropic.com"
   },
   openai: {
     name: "openai", displayName: "OpenAI",
     defaultModel: "gpt-4o",
     models: ["gpt-4o", "gpt-4o-mini", "o3", "o4-mini"],
-    baseUrl: "https://api.openai.com",
-    supportsOAuth: false, supportsBYOK: true, supportsLocal: false,
+    baseUrl: "https://api.openai.com"
   },
   gemini: {
     name: "gemini", displayName: "Google Gemini",
     defaultModel: "gemini-2.0-flash",
     models: ["gemini-2.5-pro", "gemini-2.0-flash", "gemini-2.0-flash-lite"],
-    baseUrl: "https://generativelanguage.googleapis.com",
-    supportsOAuth: true, supportsBYOK: true, supportsLocal: false,
+    baseUrl: "https://generativelanguage.googleapis.com"
   },
   mistral: {
     name: "mistral", displayName: "Mistral",
     defaultModel: "mistral-large-latest",
     models: ["mistral-large-latest", "codestral-latest", "mistral-small-latest"],
-    baseUrl: "https://api.mistral.ai",
-    supportsOAuth: false, supportsBYOK: true, supportsLocal: false,
+    baseUrl: "https://api.mistral.ai"
   },
   copilot: {
     name: "copilot", displayName: "GitHub Copilot",
     defaultModel: "gpt-4o",
     models: ["gpt-4o", "gpt-4o-mini", "claude-sonnet-4-20250514"],
-    baseUrl: "https://api.githubcopilot.com",
-    supportsOAuth: true, supportsBYOK: false, supportsLocal: false,
+    baseUrl: "https://api.githubcopilot.com"
   },
   ollama: {
     name: "ollama", displayName: "Ollama (local)",
     defaultModel: "llama3.2",
     models: ["llama3.2", "qwen2.5-coder", "phi4", "codellama"],
-    baseUrl: "http://localhost:11434",
-    supportsOAuth: false, supportsBYOK: false, supportsLocal: true,
+    baseUrl: "http://localhost:11434"
   },
   "vercel-gateway": {
     name: "vercel-gateway", displayName: "Vercel AI Gateway",
     defaultModel: "anthropic/claude-sonnet-4-6",
     models: KNOWN_GATEWAY_MODELS.slice(0, 10),
-    baseUrl: GATEWAY_BASE_URL,
-    supportsOAuth: false, supportsBYOK: true, supportsLocal: false, supportsOIDC: true,
+    baseUrl: GATEWAY_BASE_URL
   },
 };
 
@@ -219,29 +208,23 @@ export class ProviderAdapter {
   }
 
   private async callVercelGateway(cred: ProviderCredential, req: ProviderRequest): Promise<ProviderResponse> {
-    const gatewayCred: VercelGatewayCredential = {
-      method: (cred as any).oidcToken ? "oidc" : "api-key",
-      apiKey: cred.apiKey,
-      oidcToken: (cred as any).oidcToken,
-    };
-    const adapter = new VercelGatewayAdapter();
-    return adapter.call(gatewayCred, req, { disallowPromptTraining: true });
+    return callVercelGateway(
+      {
+        apiKey: cred.apiKey,
+        oidcToken: (cred as any).oidcToken,
+        method: (cred as any).oidcToken ? "oidc" : "api-key",
+      },
+      req,
+      { disallowPromptTraining: true }
+    );
   }
 }
 
-// ─── Vercel Gateway config (exported for CLI use) ────────────────────────────
+// ─── Vercel Gateway defaults ─────────────────────────────────────────────────
 
-export const VERCEL_GATEWAY_CONFIG = {
-  name: "vercel-gateway" as const,
-  displayName: "Vercel AI Gateway",
-  defaultModel: "anthropic/claude-sonnet-4-6",
-  models: KNOWN_GATEWAY_MODELS.slice(0, 8),
-  baseUrl: GATEWAY_BASE_URL,
-  supportsOAuth: false, supportsBYOK: true, supportsLocal: false, supportsOIDC: true,
-  defaultRouteOptions: {
-    zeroDataRetention: false,
-    disallowPromptTraining: true,
-  } satisfies VercelRouteOptions,
+const DEFAULT_ROUTE_OPTIONS: VercelRouteOptions = {
+  zeroDataRetention: false,
+  disallowPromptTraining: true,
 };
 
 export async function callVercelGateway(
@@ -256,7 +239,7 @@ export async function callVercelGateway(
   };
   const adapter = new VercelGatewayAdapter();
   return adapter.call(gatewayCred, req, {
-    ...VERCEL_GATEWAY_CONFIG.defaultRouteOptions,
+    ...DEFAULT_ROUTE_OPTIONS,
     ...routeOpts,
   });
 }

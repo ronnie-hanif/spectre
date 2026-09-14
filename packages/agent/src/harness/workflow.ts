@@ -73,11 +73,3 @@ export function beginAdaptiveWorkflow(
       `After edits, request verification.`,
   };
 }
-
-export function requiresFormalApproval(harness: HarnessState): boolean {
-  return (
-    harness.phase === "research" ||
-    harness.phase === "plan" ||
-    (harness.phase === "approved" && !harness.planApproved)
-  );
-}
