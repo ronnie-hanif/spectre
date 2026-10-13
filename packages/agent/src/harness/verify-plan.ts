@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { runTypecheckEvidence, runVerify, type VerifyEvidence } from "./verify";
+import { runTypecheckEvidence, runVerify, scanFailedEvidence, type VerifyEvidence } from "./verify";
 import { defaultRulesDir, scanFiles } from "@spectre-agent/scanner";
 import { applyProjectRules } from "@spectre-agent/rules";
 
@@ -78,20 +78,24 @@ export function runPlannedVerify(
       summary: "scan: no scannable changed files",
     };
   } else {
-    const results = scanFiles(existing, defaultRulesDir());
-    const raw = results.flatMap((r) => r.findings);
-    const { active } = applyProjectRules(projectDir, raw);
-    const critical = active.filter((f) => f.severity === "critical").length;
-    const warning = active.filter((f) => f.severity === "warning").length;
-    const info = active.filter((f) => f.severity === "info").length;
-    scan = {
-      ran: true,
-      critical,
-      warning,
-      info,
-      ok: critical === 0,
-      summary: `scan (changed): ${critical} critical · ${warning} warning · ${info} info (${existing.length} files)`,
-    };
+    try {
+      const results = scanFiles(existing, defaultRulesDir());
+      const raw = results.flatMap((r) => r.findings);
+      const { active } = applyProjectRules(projectDir, raw);
+      const critical = active.filter((f) => f.severity === "critical").length;
+      const warning = active.filter((f) => f.severity === "warning").length;
+      const info = active.filter((f) => f.severity === "info").length;
+      scan = {
+        ran: true,
+        critical,
+        warning,
+        info,
+        ok: critical === 0,
+        summary: `scan (changed): ${critical} critical · ${warning} warning · ${info} info (${existing.length} files)`,
+      };
+    } catch (err) {
+      scan = scanFailedEvidence(err);
+    }
   }
 
   const typecheck = plan.runTypecheck

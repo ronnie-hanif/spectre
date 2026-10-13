@@ -57,8 +57,11 @@ export function jailPath(projectDir: string, filePath: string): JailResult {
               `(${realRequested}).`,
           };
         }
+        // Rebase onto the caller's root (not realRoot) so callers computing
+        // path.relative(projectDir, absolute) stay consistent — e.g. macOS
+        // /var → /private/var would otherwise yield "../../private/...".
         const relative = path.relative(realRoot, realRequested) || ".";
-        return { ok: true, absolute: realRequested, relative };
+        return { ok: true, absolute: path.join(root, relative), relative };
       }
     }
   } catch (err: any) {

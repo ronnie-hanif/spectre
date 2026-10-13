@@ -8,7 +8,8 @@ import { runWatch } from "./watch";
 import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
 import { runChat } from "@spectre-agent/agent";
 
-const VERSION = "0.1.0";
+// Runtime require: package.json sits outside rootDir, and npm always ships it.
+const VERSION: string = require("../package.json").version;
 
 const program = new Command();
 

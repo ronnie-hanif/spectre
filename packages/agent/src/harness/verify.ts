@@ -25,6 +25,12 @@ export interface VerifyEvidence {
   checkedAt: string;
 }
 
+/** Scanner couldn't run — verification fails rather than reporting clean. */
+export function scanFailedEvidence(err: unknown): VerifyEvidence["scan"] {
+  const msg = err instanceof Error ? err.message : String(err);
+  return { ran: false, critical: 0, warning: 0, info: 0, ok: false, summary: `scan: FAILED — ${msg}` };
+}
+
 function detectTypecheckCommand(projectDir: string): string | null {
   const pkgPath = path.join(projectDir, "package.json");
   if (fs.existsSync(pkgPath)) {
@@ -61,7 +67,12 @@ function runScanEvidence(projectDir: string, target?: string): VerifyEvidence["s
       summary: "scan: no scannable files",
     };
   }
-  const results = scanFiles(files, defaultRulesDir());
+  let results;
+  try {
+    results = scanFiles(files, defaultRulesDir());
+  } catch (err) {
+    return scanFailedEvidence(err);
+  }
   const raw = results.flatMap((r) => r.findings);
   const { active } = applyProjectRules(projectDir, raw);
   const critical = active.filter((f) => f.severity === "critical").length;

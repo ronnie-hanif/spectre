@@ -1,6 +1,6 @@
 {
   "name": "@spectre-agent/cli",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Spectre — open-source coding agent with security built in",
   "license": "MIT",
   "bin": {

@@ -138,7 +138,11 @@ export function runTool(
     case "glob":
       return toolGlob(String(args.pattern ?? ""), ctx);
     case "scan":
-      return toolScan(args.path ? String(args.path) : undefined, ctx);
+      try {
+        return toolScan(args.path ? String(args.path) : undefined, ctx);
+      } catch (err: any) {
+        return { ok: false, output: `Scan failed: ${err?.message ?? String(err)}` };
+      }
     case "retrieve":
       return toolRetrieve(String(args.cache_id ?? args.cacheId ?? ""), ctx);
     default:

@@ -173,13 +173,27 @@ function runSemgrep(target: string, rulesDir: string): Finding[] {
     maxBuffer: 64 * 1024 * 1024,
   });
 
-  if (result.error || !result.stdout) return [];
+  // Fail closed: a scan that didn't run must never look like a clean scan.
+  if (result.error) {
+    const code = (result.error as NodeJS.ErrnoException).code;
+    throw new Error(
+      code === "ENOENT"
+        ? "semgrep not found on PATH — install it (brew install semgrep / pipx install semgrep)"
+        : `semgrep failed: ${result.error.message}`
+    );
+  }
 
   let parsed: any;
   try {
     parsed = JSON.parse(result.stdout);
   } catch {
-    return [];
+    const detail = (result.stderr || result.stdout || "").trim().slice(0, 300);
+    throw new Error(`semgrep produced no valid JSON (exit ${result.status})${detail ? `: ${detail}` : ""}`);
+  }
+  // Exit ≥2 = fatal (bad rules/config); results would be empty, not clean.
+  if (result.status !== null && result.status >= 2) {
+    const msg = parsed.errors?.[0]?.message ?? `exit ${result.status}`;
+    throw new Error(`semgrep failed: ${String(msg).slice(0, 300)}`);
   }
 
   return (parsed.results ?? []).map((r: any): Finding => ({

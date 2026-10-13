@@ -39,11 +39,24 @@ describe("tools", () => {
       { path: "ok.ts", content: "export const ok = true;\n" },
       { projectDir: dir }
     );
-    // If semgrep missing, scan may fail open or throw — accept either written or explicit error
-    if (result.ok) {
-      expect(fs.readFileSync(path.join(dir, "ok.ts"), "utf8")).toContain("ok = true");
-    } else {
-      expect(result.output.length).toBeGreaterThan(0);
+    expect(result.ok).toBe(true);
+    expect(fs.readFileSync(path.join(dir, "ok.ts"), "utf8")).toContain("ok = true");
+  });
+
+  it("write is blocked (fail-closed) when semgrep is unavailable", () => {
+    const dir = tmpProject();
+    const savedPath = process.env.PATH;
+    process.env.PATH = "";
+    try {
+      const gate = gateWrite(dir, "ok.ts", "export const ok = true;\n");
+      expect(gate.blocked).toBe(true);
+      expect(gate.scannerError).toMatch(/semgrep not found/);
+
+      const result = runTool("write", { path: "ok.ts", content: "export const ok = true;\n" }, { projectDir: dir });
+      expect(result.ok).toBe(false);
+      expect(fs.existsSync(path.join(dir, "ok.ts"))).toBe(false);
+    } finally {
+      process.env.PATH = savedPath;
     }
   });
 

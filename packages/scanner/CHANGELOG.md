@@ -1,5 +1,13 @@
 # @spectre-agent/scanner
 
+## 0.1.2
+
+### Patch Changes
+
+- Security: the write gate and `spectre scan` now fail closed when Semgrep is missing, crashes, times out, or emits invalid output. Previously these cases were reported as clean, letting writes through on secret detection alone.
+
+  Also: fix path-jail returning realpath'd paths (broke write cache / changed-files tracking under symlinked dirs such as macOS `/var`), and `spectre --version` now reads from package.json.
+
 ## 0.1.1
 
 ### Patch Changes
