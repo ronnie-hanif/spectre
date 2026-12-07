@@ -1,0 +1,14 @@
+{
+  "eval_id": "prompt-ablation-v1",
+  "prune_rule": "drop S unless median(S) >= median(C) + 2.0",
+  "t1": {
+    "A": ["bc-a5a25033-7f72-5cfb-ba5a-09a1be17b976", "bc-12c42930-c531-5de5-9a80-a50c84e23672", "bc-ae1f7f6f-83cf-553e-9890-814599dd2da3"],
+    "B": ["bc-f542c0db-70e6-5959-a633-cb531f6d8335", "bc-f5d523b0-4ae8-5e3f-a300-dc21fad70c20", "bc-e49f4233-03bf-5dda-9665-885847adae61"],
+    "C": ["bc-f2884701-39d3-5df6-acef-4d57a046e4ce", "bc-fb7d441d-2be5-58d7-a922-d652fce8639d", "bc-d481534a-efea-5957-871c-7c7beb6ea184"]
+  },
+  "t2": {
+    "A": ["bc-80718b97-e351-5615-8ea3-665f41303837", "bc-b0cccbfb-c25a-5312-8138-376fa67d827f", "bc-db9ff42c-a647-5244-b440-777d52c0be28"],
+    "B": ["bc-6332c811-f283-5e99-8837-026cb7eed15e", "bc-561729c4-fb98-5317-a946-0af3713b9710", "bc-7babc2de-e1bf-57f8-a4d6-b0b0ebb2e09e"],
+    "C": ["bc-8d2ef828-4219-582c-ad79-dc75094ff867", "bc-1f3ceb3b-3172-5a9c-b0d0-dbb6e4da16c2", "bc-2b0b4c73-e5e0-56a8-817c-d4881856e6a2"]
+  }
+}
