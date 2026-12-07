@@ -77,12 +77,13 @@ describe("path jail", () => {
 });
 
 describe("verify gate", () => {
-  it("passes a clean tiny project with no typecheck", () => {
+  it("marks VERIFY INCOMPLETE when no typecheck command is detected", () => {
     const dir = tmpProject();
     fs.writeFileSync(path.join(dir, "ok.ts"), "export const x = 1;\n");
     const v = runVerify(dir);
     expect(v.scan.ok).toBe(true);
-    expect(v.ok).toBe(true);
-    expect(v.summary).toMatch(/VERIFY PASS/);
+    expect(v.ok).toBe(false);
+    expect(v.incomplete).toBe(true);
+    expect(v.summary).toMatch(/VERIFY INCOMPLETE/);
   });
 });

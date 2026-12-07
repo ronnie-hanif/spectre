@@ -204,7 +204,7 @@ describe("changed-file verification", () => {
     const plan = planVerification(["vuln.ts"]);
     const evidence = runPlannedVerify(dir, plan);
     // If scanner unavailable or rule misses, ok may be true — assert shape + fail-closed intent
-    expect(evidence.summary).toMatch(/VERIFY (PASS|FAIL)/);
+    expect(evidence.summary).toMatch(/VERIFY (PASS|FAIL|INCOMPLETE)/);
     if (!evidence.scan.ok) {
       expect(evidence.ok).toBe(false);
     }

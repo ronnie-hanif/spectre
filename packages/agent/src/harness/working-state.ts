@@ -14,7 +14,7 @@ export interface AgentWorkingState {
   currentPhase: HarnessPhase;
   complexity: TaskComplexity | null;
   securityStatus: "unknown" | "pass" | "blocked";
-  verificationStatus: "pending" | "pass" | "fail";
+  verificationStatus: "pending" | "pass" | "fail" | "incomplete";
   pendingApprovals: string[];
   findings: FindingSummary[];
   /** Relative paths whose content is known from successful write/edit this session */
