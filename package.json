@@ -13,9 +13,7 @@
     "build": "pnpm -r exec rm -rf dist && pnpm -r build",
     "dev": "pnpm -r --parallel dev",
     "test": "vitest run",
-    "lint": "pnpm -r lint",
-    "typecheck": "pnpm -r typecheck",
-    "sandbox:build": "docker build -t spectre-sandbox:latest packages/sandbox",
+    "typecheck": "pnpm -r --filter \"./packages/**\" typecheck",
     "release": "changeset publish"
   },
   "devDependencies": {

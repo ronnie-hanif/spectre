@@ -2,11 +2,12 @@
   "name": "@spectre/opencode-plugin",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Spectre security plugin for OpenCode \u2014 intercepts writes, scans in real time",
+  "description": "Spectre security plugin for OpenCode — intercepts writes, scans in real time",
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@spectre/scanner": "workspace:*",

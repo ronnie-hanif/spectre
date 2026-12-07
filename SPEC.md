@@ -66,8 +66,8 @@ primitives only as needed), vscode-extension, Gemini/Copilot OAuth catalog.
 ### 6.1 Bare `spectre` (default)
 - Opens an interactive coding chat in the current directory (or `[path]`).
 - First run (or no saved preference): prompt **permission preset**:
-  - **Cautious** — read/grep/glob `allow`; edit/write/bash `ask`
-  - **Balanced** — read/grep/glob `allow`; edit/write `ask`; safe bash allowlist `allow`, else `ask`
+  - **Cautious** — read/grep/glob `allow`; asks on all writes (write/edit/bash `ask`; low-risk docs may still `allow` via change-risk)
+  - **Balanced** — read/grep/glob `allow`; write/edit **risk-based** (`low`/`medium` → `allow`, `high` → `ask`); safe bash allowlist `allow`, else `ask`
   - **Autopilot** — tools mostly `allow`; dangerous bash patterns (`rm -rf`, `git push --force`, `dd`, disk wipes) still `ask`
 - If no provider credential: enter `/connect` flow before first completion.
 - Streaming assistant text; tool calls shown; permission prompts when effect is `ask`.
