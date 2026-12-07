@@ -72,12 +72,19 @@ export function validatePreWrite(
   return { ok: true, code: "ok" };
 }
 
+/**
+ * Protected branch = main/master, OR unknown git state.
+ * Fail-closed: spawn failure, non-zero exit, empty branch → treat as protected.
+ * Only `/allow-main` (state.allowMainWrites) overrides product writes.
+ */
 export function isProtectedBranch(projectDir: string): boolean {
-  const result = spawnSync("git", ["-C", projectDir, "rev-parse", "--abbrev-ref", "HEAD"], {
+  const bin = process.env.SPECTRE_GIT_BIN?.trim() || "git";
+  const result = spawnSync(bin, ["-C", projectDir, "rev-parse", "--abbrev-ref", "HEAD"], {
     encoding: "utf8",
   });
-  if (result.status !== 0) return false;
+  if (result.error || result.status !== 0) return true;
   const branch = (result.stdout || "").trim();
+  if (!branch) return true;
   return branch === "main" || branch === "master";
 }
 

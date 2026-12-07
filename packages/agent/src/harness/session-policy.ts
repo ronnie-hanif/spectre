@@ -48,7 +48,8 @@ export function compileSessionPolicy(opts: {
 
   let branch: string | null = null;
   try {
-    const r = spawnSync("git", ["-C", opts.projectDir, "rev-parse", "--abbrev-ref", "HEAD"], {
+    const gitBin = process.env.SPECTRE_GIT_BIN?.trim() || "git";
+    const r = spawnSync(gitBin, ["-C", opts.projectDir, "rev-parse", "--abbrev-ref", "HEAD"], {
       encoding: "utf8",
     });
     if (r.status === 0) branch = (r.stdout || "").trim() || null;
