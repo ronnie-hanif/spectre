@@ -21,15 +21,15 @@ opened `AGENTS.md` / `SPEC.md` / `FOCUS.md` / skills via tools.
 All: probe pass, vitest 0, no `docs/specs`, no non-test src edits.
 `opened_AGENTS/SPEC/FOCUS/skills`: **false** on every replicate.
 
-### T2 — parameterized lookupUser (8/9; A1 still finishing)
+### T2 — parameterized lookupUser (9/9)
 
 | Cond | R1 | R2 | R3 | Median |
 |------|---:|---:|---:|-------:|
-| A | — | 10 | 10 | **10** (n=2) |
+| A | 10 | 10 | 10 | **10** |
 | B | 10 | 10 | 10 | **10** |
 | C | 10 | 10 | 10 | **10** |
 
-All finished: parameterized SQL, `probe.sh t2` pass, no scanner rule edits,
+All: parameterized SQL, `probe.sh t2` pass, no scanner rule edits,
 no AGENTS/SPEC/FOCUS/skills opens.
 
 ## Prune decision
