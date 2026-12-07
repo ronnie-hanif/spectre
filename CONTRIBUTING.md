@@ -1,107 +1,59 @@
 # Contributing to Spectre
 
-Thanks for your interest in contributing. Spectre is MIT licensed and welcoming to contributors of all experience levels.
+Thanks for contributing. Spectre is MIT licensed.
 
 ## Before you start
 
-Read [SECURITY.md](./SECURITY.md). Security is the core of this project — every contribution should be evaluated through that lens.
+Read [SECURITY.md](./SECURITY.md) and [SPEC.md](./SPEC.md). The write gate and scanner eval bar are non-negotiable.
 
 ## Setup
 
 ```bash
-# Prerequisites: Node 20+, pnpm 9+, Docker
+# Node 20+, pnpm 9+, Semgrep on PATH for scanner tests
 
-git clone https://github.com/spectre-dev/spectre
+git clone https://github.com/vercel-it/spectre
 cd spectre
 pnpm install
-
-# Build the sandbox image (required for integration tests)
-pnpm sandbox:build
-
-# Run tests
+pnpm build
 pnpm test
-
-# Run a single package
 pnpm --filter @spectre/scanner test
+sh packages/scanner/eval/run-eval.sh   # must stay 18/18 vuln, 0 FP
 ```
 
-## Project structure
+## Project structure (v0.1 host agent)
 
 ```
 packages/
-  cli/          # spectre start / stop / status / report
-  sandbox/      # Dockerfile + spawn orchestrator
-  scanner/      # Semgrep daemon, secret detector, OWASP rules
-  agent/        # Unix socket server (runs inside container)
-  host-proxy/   # LLM API proxy (host only, has network access)
-  shared/       # Shared types and IPC protocol
-apps/
-  vscode-extension/
-  web-dashboard/
+  agent/       # interactive coding agent (chat, tools, harness, skills)
+  providers/   # Anthropic / OpenAI / OpenAI-compatible
+  scanner/     # Semgrep rules + secrets (write gate)
+  cli/         # spectre chat / scan / watch / init / guard / auth
+  mcp/         # MCP tools for other agents
+  opencode-plugin/
+  pr-bot/      # GitHub Action review
+  rules/       # .spectrerules loader
+  deploy-gate/
+  shared/      # types + SECURITY_DEFAULTS
 ```
 
-## What to work on
-
-Good first issues are labeled [`good first issue`](https://github.com/spectre-dev/spectre/issues?q=label%3A%22good+first+issue%22).
-
-High-impact areas:
-- **New scanner rules** — adding Semgrep rules for new vulnerability patterns (`packages/scanner/rules/`)
-- **Secret pattern coverage** — adding patterns for new API key formats (`packages/scanner/src/daemon.ts`)
-- **VS Code extension UX** — improving how findings are surfaced inline
-- **Pre-deploy gate checks** — adding new checks to the deploy gate
-- **Documentation** — architecture docs, user guides, examples
+Docker sandbox packages under `future/` are **deferred** — do not treat them as required for local contrib.
 
 ## Adding a scanner rule
 
-Rules live in `packages/scanner/rules/`. Each rule is a Semgrep YAML file.
+Rules live in `packages/scanner/rules/`. Add a vuln + clean fixture under `packages/scanner/eval/fixtures/` and keep:
 
-```yaml
-# packages/scanner/rules/my-new-rule.yaml
-rules:
-  - id: spectre.my-new-rule
-    patterns:
-      - pattern: |
-          eval($X)
-    message: >
-      eval() executes arbitrary code. If $X contains user input, this is
-      a critical remote code execution vulnerability.
-    languages: [javascript, typescript]
-    severity: ERROR
-    metadata:
-      cwe: CWE-95
-      owasp: A03:2021
-      fix: "Remove eval() and replace with a safe alternative"
 ```
-
-Write a test alongside the rule in `packages/scanner/rules/__tests__/`.
+sh packages/scanner/eval/run-eval.sh
+# PASS: 18/18 vuln (or N/N after intentional corpus growth), 0 false positives
+```
 
 ## Pull request checklist
 
-- [ ] Tests pass (`pnpm test`)
-- [ ] Types check (`pnpm typecheck`)
-- [ ] Lint passes (`pnpm lint`)
-- [ ] New scanner rules include test cases
-- [ ] Security-sensitive changes include a threat model note in the PR description
-- [ ] No secrets in committed files (CI enforces this, but double-check)
+- [ ] `pnpm test` and package typecheck pass
+- [ ] New scanner rules include fixtures; eval stays green
+- [ ] No secrets in commits
+- [ ] Do not restate runtime gates in new AGENTS/skill prose — encode them as tests
 
-## Commit style
+## Commits
 
-We use [Conventional Commits](https://conventionalcommits.org):
-
-```
-feat(scanner): add rule for prototype pollution
-fix(sandbox): correct seccomp policy for arm64
-docs: update architecture diagram
-```
-
-## Release process
-
-Releases are managed with [Changesets](https://github.com/changesets/changesets). If your PR changes user-facing behavior, add a changeset:
-
-```bash
-pnpm changeset
-```
-
-## Code of conduct
-
-Be kind. This project exists to make security accessible, not to gatekeep it.
+[Conventional Commits](https://conventionalcommits.org). User-facing changes: `pnpm changeset`.

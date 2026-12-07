@@ -1,66 +1,40 @@
 # Security policy
 
-## Threat model
+## Threat model (v0.1 host agent)
 
-Spectre is designed around one core assumption: **the AI agent and the code it generates are untrusted inputs.**
+Spectre treats **model-generated writes as untrusted**. v0.1 runs on the host with deterministic gates — not a full Docker sandbox (that path is deferred under `future/`).
 
-### What Spectre protects against
+### What Spectre protects against today
 
 | Threat | Mitigation |
 |---|---|
-| Agent executes system commands | `--network none`, `--cap-drop ALL`, seccomp blocks `execve` |
-| Agent exfiltrates source code | No network egress from container; host proxy logs all LLM calls |
-| Agent writes credentials to disk | Secret scanner on every file write; pre-commit hook blocks staging |
-| Vulnerable code reaches production | SAST + OWASP checks on write; pre-deploy gate blocks on critical findings |
-| Dependency supply chain attack | Dependency audit on every `package.json` change; CVE check pre-deploy |
-| Container escape via kernel exploit | Seccomp profile blocks `ptrace`, `mount`, `bpf`, namespace syscalls |
-| Prompt injection via scanned file | Scanner runs in isolated process; findings are structured data, not re-prompted |
+| Vulnerable code written by the agent | Semgrep + secrets **write gate** on every write/edit; critical blocks |
+| Writes outside the project | Path jail (`validate_pre`) |
+| Product writes during research/plan | Phase gate |
+| Accidental main/master edits | Branch protection unless `/allow-main` |
+| Out-of-scope implement writes | `/scope` globs |
+| Destructive / push / publish / `bash -c` | Bash policy (ask/deny even on Autopilot) |
+| Claiming Done without evidence | `/finish` verify (scan + typecheck) |
 
-### What Spectre does NOT protect against
+### What Spectre does NOT fully protect against in v0.1
 
-- Vulnerabilities in the host Docker daemon itself
-- Physical access to the developer's machine
-- Malicious code in the Spectre sandbox image (verify image digest)
-- AI models that generate intentionally malicious code (Spectre scans output, it cannot predict intent)
-
-## Verifying the sandbox image
-
-Always verify the image digest before use:
-
-```bash
-docker pull ghcr.io/spectre-dev/spectre-sandbox:latest
-docker image inspect ghcr.io/spectre-dev/spectre-sandbox:latest \
-  --format='{{index .RepoDigests 0}}'
-# Compare to the digest published in each release
-```
+- Unrestricted host shell once a command is approved
+- Malicious Semgrep rule packs (ship and review rules carefully)
+- Model intent — Spectre scans output; it cannot predict malice
+- Full network isolation (no container network-none in v0.1)
 
 ## Reporting a vulnerability
 
-**Please do not open public GitHub issues for security vulnerabilities.**
+**Do not open public GitHub issues for security vulnerabilities.**
 
 Email: security@spectre.dev
 
-Include:
-- Description of the vulnerability
-- Steps to reproduce
-- Potential impact
-- Any suggested mitigations
+Include description, reproduction, impact, and suggested mitigations.
 
-We will acknowledge within 48 hours and aim to issue a fix within 14 days for critical issues.
-
-We follow coordinated disclosure — please give us 90 days before public disclosure.
+We acknowledge within 48 hours and aim to fix criticals within 14 days. Coordinated disclosure: 90 days before public disclosure.
 
 ## Scope
 
-In scope:
-- Container escape vulnerabilities
-- Sandbox policy bypasses (network, filesystem, syscall)
-- Secret leakage from the scanner or host proxy
-- Authentication bypasses in the host proxy
-- Dependency vulnerabilities in Spectre itself
+In scope: write-gate bypasses, path-jail escapes, secret leakage from Spectre itself, auth bypasses in Spectre services, dependency vulns in Spectre packages.
 
-Out of scope:
-- Vulnerabilities in Docker/containerd (report to those projects)
-- Vulnerabilities in Semgrep (report to Semgrep)
-- Social engineering attacks
-- Denial of service via resource exhaustion
+Out of scope: Semgrep engine bugs (upstream), social engineering, pure DoS via resource exhaustion.

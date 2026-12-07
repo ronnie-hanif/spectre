@@ -1,6 +1,7 @@
 import { tool, type Plugin } from "@opencode-ai/plugin";
 import { ScannerDaemon, scanFile, defaultRulesDir } from "@spectre/scanner";
 import { SpectreRulesLoader } from "@spectre/rules";
+import { formatSecurityDefaultsBlock } from "@spectre/shared";
 import * as path from "path";
 import * as fs from "fs";
 
@@ -9,18 +10,9 @@ import * as fs from "fs";
 // (or an absolute path to this built file while unpublished — `spectre guard`
 // wires that up for you).
 
-const SECURITY_SYSTEM_PROMPT = `
-SECURITY RULES — follow these on every file you write, no exceptions:
-1. Never hardcode API keys, tokens, passwords, or secrets — use process.env
-2. Always use parameterized queries — never interpolate user input into SQL
-3. Hash passwords with bcrypt or argon2 — never MD5, SHA1, or plain storage
-4. Always add { expiresIn } to jwt.sign() calls
-5. Scope all DB queries to the current user — add WHERE user_id = $userId
-6. Add rate limiting to every auth endpoint (/login, /register, /reset)
-7. Never use eval() or new Function() with user-controlled input
-8. Add .env and .env.* to .gitignore before creating any env files
-`.trim();
-
+const SECURITY_SYSTEM_PROMPT = formatSecurityDefaultsBlock(
+  "SECURITY RULES — follow on every write; write gate still scans"
+);
 const WRITE_TOOLS = ["write", "edit", "apply_patch"];
 
 export const SpectrePlugin: Plugin = async (input) => {

@@ -143,6 +143,9 @@ importers:
       '@spectre/scanner':
         specifier: workspace:*
         version: link:../scanner
+      '@spectre/shared':
+        specifier: workspace:*
+        version: link:../shared
     devDependencies:
       '@types/node':
         specifier: ^20.0.0

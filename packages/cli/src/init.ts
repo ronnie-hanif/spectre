@@ -3,6 +3,7 @@ import * as path from "path";
 import chalk from "chalk";
 import ora from "ora";
 import { SpectreRulesLoader } from "@spectre/rules";
+import { formatSecurityDefaultsBlock } from "@spectre/shared";
 
 // ─── spectre init ──────────────────────────────────────────────────────────────
 // Zero-Docker setup path. Works with Claude Code, OpenCode, and Conductor.
@@ -190,26 +191,17 @@ function generateClaudeMd(projectDir: string, framework?: string): string {
   const name = path.basename(projectDir);
   return `# Security rules for ${name}
 
-Spectre is active on this project. Follow these rules on every file you write.
+Spectre is active. Follow these on every write (the write gate still scans).
 
-## Security requirements
-
-1. **No hardcoded secrets** — use \`process.env.KEY_NAME\`, never inline values
-2. **Parameterized queries only** — never interpolate user input into SQL
-3. **Scope all DB queries to the current user** — add \`WHERE user_id = $userId\` or use RLS
-4. **Hash passwords with bcrypt** — never MD5, SHA1, or plain storage
-5. **JWT must have expiry** — always add \`{ expiresIn: '15m' }\` to \`jwt.sign()\`
-6. **Rate limit auth endpoints** — every \`/login\`, \`/register\`, \`/reset-password\` route needs a limiter
-7. **Add CAPTCHA to auth forms** — use Cloudflare Turnstile on login/register forms
-8. **No \`eval()\` with user input** — no exceptions
-${framework === "next" ? "9. **Next.js headers** — configure CSP and HSTS in next.config.js\n" : ""}
+${formatSecurityDefaultsBlock("Security requirements")}
+${framework === "next" ? "\nAlso configure CSP and HSTS in next.config.js for Next.js.\n" : ""}
 ## Before suggesting a deploy
 
-Call the \`spectre_deploy_gate\` MCP tool. If the score is below 80 or any check fails, fix the issues first.
+Call \`spectre_deploy_gate\`. If the score is below 80 or any check fails, fix first.
 
-## Project security policy
+## Project policy
 
-See \`.spectrerules\` for this project's specific rules (banned packages, required packages, suppressed rules).
+See \`.spectrerules\` for banned/required packages and suppressed rules.
 `;
 }
 
