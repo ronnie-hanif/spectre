@@ -39,11 +39,12 @@ describe("tools", () => {
       { path: "ok.ts", content: "export const ok = true;\n" },
       { projectDir: dir }
     );
-    // If semgrep missing, scan may fail open or throw — accept either written or explicit error
+    // Fail-closed: Semgrep errors block writes and must name Semgrep
     if (result.ok) {
       expect(fs.readFileSync(path.join(dir, "ok.ts"), "utf8")).toContain("ok = true");
     } else {
-      expect(result.output.length).toBeGreaterThan(0);
+      expect(result.blocked).toBe(true);
+      expect(result.output).toMatch(/Semgrep|BLOCKED/i);
     }
   });
 
@@ -52,6 +53,10 @@ describe("tools", () => {
     const safe = gateWrite(dir, "safe.ts", "export const a = 1;\n");
     expect(safe).toHaveProperty("blocked");
     expect(Array.isArray(safe.findings)).toBe(true);
+    if (safe.scannerError) {
+      expect(safe.blocked).toBe(true);
+      expect(safe.scannerError).toMatch(/Semgrep/i);
+    }
   });
 
   it("scan tool reports findings for a vulnerable file", () => {
