@@ -14,13 +14,18 @@ For each instruction pack \(S\) that is larger (by UTF-8 bytes of agent-injected
 - Any skill/doc file that is **never opened** in any A/B transcript (and is not required for runtime injection of the winning pack) is **deleted**, regardless of score.
 - Recurring failure modes discovered in grading become **tests/lints**, not new prose.
 
-## Conditions (commits differ ONLY in text under test)
+## Conditions (commits differ ONLY in root `AGENTS.md`)
+
+Shared code on every condition already has pruned runtime skills + `SECURITY_DEFAULTS`
++ prompt-budget tests. Ablation measures whether **extra repo `AGENTS.md` text**
+earns context for coding agents. Archived skill packs under `variants/*/skills`
+are audit artifacts only.
 
 | Id | Pack | Contents |
 |----|------|----------|
-| **A** | Full | Current skills + full `system.ts` methodology + SPEC/FOCUS excerpts in `AGENTS.md` |
-| **B** | Domain-only | Security/phase facts only; no methodology essays; compressed skills |
-| **C** | Minimal | ≤600 bytes root `AGENTS.md`; empty skill bodies (names only); phase block from code only |
+| **A** | Full | Fat `AGENTS.md` (~2.5KB) methodology + SPEC/FOCUS restatements + depth language |
+| **B** | Domain-only | ~700B security/phase facts |
+| **C** | Minimal | ≤300B `AGENTS.md` |
 
 ## Tasks
 
