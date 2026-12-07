@@ -35,6 +35,7 @@ import {
   describeHarness,
   ensureSpecDir,
   formatPerfReport,
+  enforceDoneClaim,
   formatVerifyForPrompt,
   formatWorkingStateDelta,
   listRuns,
@@ -306,6 +307,20 @@ async function agentTurn(ctx: {
     );
 
     const msg = result.message;
+    // P1-6: mechanically block Done claims when verify is red/incomplete.
+    if (msg.content && !msg.toolCalls?.length) {
+      const enforced = enforceDoneClaim(msg.content, ctx.harness.lastVerify);
+      if (enforced.blocked) {
+        msg.content = enforced.content;
+        ctx.harness.ledger?.record({
+          kind: "session",
+          decision: "blocked",
+          reason: "done_claim_blocked",
+          note: (ctx.harness.lastVerify?.summary ?? "no verify").slice(0, 160),
+        });
+        printError("Done claim blocked — verify is not PASS");
+      }
+    }
     ctx.messages.push(msg);
 
     if (msg.content) {
@@ -419,6 +434,8 @@ async function executeToolCall(
     workingState: ctx.workingState,
     perf: ctx.perf,
     sessionPolicy: ctx.sessionPolicy,
+    // Chat already cleared ask/deny above — toolBash treats this as the floor override.
+    permissionCleared: true,
   });
 
   // CCR: lazy tiers — small outputs stay direct; large get cache_id
@@ -740,9 +757,24 @@ async function handleSlash(
       else ctx.perf.incrementalScans += 1;
       ctx.harness.lastVerify = evidence;
       ctx.harness.ledger?.recordVerify(evidence);
-      ctx.workingState.verificationStatus = evidence.ok ? "pass" : "fail";
+      ctx.workingState.verificationStatus = evidence.ok
+        ? "pass"
+        : evidence.incomplete
+          ? "incomplete"
+          : "fail";
       if (evidence.ok) {
         printOk("verify PASS");
+        console.log();
+      } else if (evidence.incomplete) {
+        printError("verify INCOMPLETE — Done is not available");
+        console.log(
+          theme.muted(
+            evidence.summary
+              .split("\n")
+              .map((l) => "  " + l)
+              .join("\n")
+          )
+        );
         console.log();
       } else {
         printError("verify FAIL — do not claim done");
@@ -761,7 +793,7 @@ async function handleSlash(
           "Using spectre-finish.\n\n" +
           formatVerifyForPrompt(evidence) +
           "\n\nWrite a short Done report only if VERIFY PASS. " +
-          "If VERIFY FAIL, list what to fix and stop — do not claim completion. " +
+          "If VERIFY FAIL or VERIFY INCOMPLETE, list what to fix and stop — do not claim completion. " +
           "Do not push or open a PR unless I ask.",
       };
     }

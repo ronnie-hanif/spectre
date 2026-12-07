@@ -108,14 +108,19 @@ export function runPlannedVerify(
         summary: "typecheck: skipped (not required for changed files)",
       };
 
+  const incomplete = plan.runTypecheck && !typecheck.ran && !typecheck.ok;
   const ok = scan.ok && typecheck.ok;
+  const headline = incomplete
+    ? "VERIFY INCOMPLETE"
+    : ok
+      ? "VERIFY PASS"
+      : "VERIFY FAIL";
   return {
     scan,
     typecheck,
     ok,
-    summary: [ok ? "VERIFY PASS" : "VERIFY FAIL", scan.summary, typecheck.summary, `plan: ${plan.reason}`].join(
-      "\n"
-    ),
+    incomplete,
+    summary: [headline, scan.summary, typecheck.summary, `plan: ${plan.reason}`].join("\n"),
     checkedAt: new Date().toISOString(),
   };
 }

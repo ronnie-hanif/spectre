@@ -52,6 +52,7 @@ describe("validatePreWrite", () => {
     const dir = tmpProject();
     const state = createHarnessState();
     state.phase = "implement";
+    state.allowMainWrites = true; // non-git tmp dir is fail-closed protected without this
     state.scopeGlobs = [normalizeScopeGlob("packages/agent/**")];
     expect(validatePreWrite(dir, "packages/agent/src/x.ts", state).ok).toBe(true);
     const out = validatePreWrite(dir, "packages/cli/src/x.ts", state);

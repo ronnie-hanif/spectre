@@ -154,7 +154,24 @@ const SEMGREP_EXCLUDES = [
   "coverage", ".spectre-cache", "future", "eval/fixtures",
 ];
 
-function runSemgrep(target: string, rulesDir: string): Finding[] {
+/** Fail-closed Semgrep errors — callers must not treat these as "clean". */
+export class SemgrepScanError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SemgrepScanError";
+  }
+}
+
+/** Override binary for tests (`SPECTRE_SEMGREP_BIN`). */
+function semgrepBin(): string {
+  return process.env.SPECTRE_SEMGREP_BIN?.trim() || "semgrep";
+}
+
+/**
+ * Run Semgrep. Fail-closed on spawn failure, empty stdout, or JSON parse failure.
+ * Clean scans still return a JSON document (possibly `"results":[]`).
+ */
+export function runSemgrep(target: string, rulesDir: string): Finding[] {
   if (!fs.existsSync(target)) return [];
   const isDir = fs.statSync(target).isDirectory();
 
@@ -168,19 +185,31 @@ function runSemgrep(target: string, rulesDir: string): Finding[] {
   }
   args.push(target);
 
-  const result = spawnSync("semgrep", args, {
+  const bin = semgrepBin();
+  const result = spawnSync(bin, args, {
     encoding: "utf-8",
     timeout: isDir ? 120_000 : 30_000,
     maxBuffer: 64 * 1024 * 1024,
   });
 
-  if (result.error || !result.stdout) return [];
+  if (result.error) {
+    throw new SemgrepScanError(
+      `Semgrep spawn failed (${bin}): ${result.error.message}`
+    );
+  }
+  if (!result.stdout || !String(result.stdout).trim()) {
+    throw new SemgrepScanError(
+      `Semgrep produced empty stdout (bin=${bin}, exit=${result.status ?? "?"})`
+    );
+  }
 
   let parsed: any;
   try {
     parsed = JSON.parse(result.stdout);
   } catch {
-    return [];
+    throw new SemgrepScanError(
+      `Semgrep stdout is not valid JSON (bin=${bin}, exit=${result.status ?? "?"})`
+    );
   }
 
   return (parsed.results ?? []).map((r: any): Finding => ({

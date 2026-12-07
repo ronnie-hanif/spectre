@@ -3,22 +3,25 @@
   "version": "0.1.0",
   "description": "Spectre — open-source coding agent with security built in",
   "license": "MIT",
-  "bin": { "spectre": "./dist/index.js" },
+  "bin": {
+    "spectre": "./dist/index.js"
+  },
   "main": "./dist/index.js",
   "scripts": {
     "build": "tsc",
     "dev": "ts-node src/index.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@spectre/agent":     "workspace:*",
+    "@spectre/agent": "workspace:*",
     "@spectre/providers": "workspace:*",
-    "@spectre/rules":     "workspace:*",
-    "@spectre/scanner":   "workspace:*",
-    "@spectre/shared":    "workspace:*",
-    "chalk":              "^5.3.0",
-    "commander":          "^12.0.0",
-    "ora":                "^8.0.0"
+    "@spectre/rules": "workspace:*",
+    "@spectre/scanner": "workspace:*",
+    "@spectre/shared": "workspace:*",
+    "chalk": "^5.3.0",
+    "commander": "^12.0.0",
+    "ora": "^8.0.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

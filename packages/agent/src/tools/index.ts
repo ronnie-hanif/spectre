@@ -13,6 +13,7 @@ import { recordWrite } from "../harness/working-state";
 import type { HarnessPerfMetrics } from "../harness/perf";
 import { markFirstEdit } from "../harness/perf";
 import type { SessionPolicy } from "../harness/session-policy";
+import { classifyBash } from "../harness/bash-policy";
 
 const MAX_READ = 200_000;
 const MAX_BASH_OUT = 80_000;
@@ -23,6 +24,11 @@ export interface ToolContext {
   workingState?: AgentWorkingState;
   perf?: HarnessPerfMetrics;
   sessionPolicy?: SessionPolicy;
+  /**
+   * Set by the chat permission layer after the user has already cleared ask/deny.
+   * Without this, toolBash treats ask/deny as a hard floor (blocks direct runTool bypass).
+   */
+  permissionCleared?: boolean;
 }
 
 export interface ToolResult {
@@ -73,7 +79,8 @@ export function gateWrite(
     try {
       results = scanFiles([tmp], defaultRulesDir());
     } catch (err: any) {
-      const msg = err?.message ?? String(err);
+      const raw = err?.message ?? String(err);
+      const msg = /semgrep/i.test(raw) ? raw : `Semgrep scan failed: ${raw}`;
       if (opts.perf) {
         opts.perf.scannerRuns += 1;
         opts.perf.incrementalScans += 1;
@@ -241,7 +248,7 @@ function toolWrite(filePath: string, content: string, ctx: ToolContext): ToolRes
       blocked: true,
       findings: [],
       output:
-        `BLOCKED: write scanner unavailable (fail-closed).\n` +
+        `BLOCKED: Semgrep/write scanner unavailable (fail-closed).\n` +
         `WRITE BLOCKED — scanner error: ${gate.scannerError}\n` +
         `Do NOT claim the file was written.`,
     };
@@ -323,7 +330,7 @@ function toolEdit(
       blocked: true,
       findings: [],
       output:
-        `BLOCKED: write scanner unavailable (fail-closed).\n` +
+        `BLOCKED: Semgrep/write scanner unavailable (fail-closed).\n` +
         `EDIT BLOCKED — scanner error: ${gate.scannerError}\n` +
         `File was NOT modified.`,
     };
@@ -379,8 +386,35 @@ function harnessWriteBlock(ctx: ToolContext, filePath: string): ToolResult | nul
   return null;
 }
 
+/**
+ * Bash tool floor: classifyBash runs here so direct runTool("bash") cannot
+ * bypass chat permissions. Chat sets permissionCleared after ask/allow.
+ */
 function toolBash(command: string, ctx: ToolContext): ToolResult {
   if (!command.trim()) return { ok: false, output: "Empty command" };
+
+  const preset = ctx.sessionPolicy?.preset ?? "balanced";
+  const classification = classifyBash(command, preset);
+  if (classification.effect === "deny") {
+    return {
+      ok: false,
+      blocked: true,
+      output:
+        `BASH BLOCKED (${classification.label}): ${classification.reason}\n` +
+        `Command was NOT executed.`,
+    };
+  }
+  if (classification.effect === "ask" && !ctx.permissionCleared) {
+    return {
+      ok: false,
+      blocked: true,
+      output:
+        `BASH REQUIRES APPROVAL (${classification.label}): ${classification.reason}\n` +
+        `Direct runTool("bash") cannot bypass policy — clear via chat permission flow.\n` +
+        `Command was NOT executed.`,
+    };
+  }
+
   const result = spawnSync(command, {
     cwd: ctx.projectDir,
     shell: true,
@@ -449,7 +483,18 @@ function toolScan(scanPath: string | undefined, ctx: ToolContext): ToolResult {
     return { ok: false, output: `Path not found: ${scanPath}` };
   }
 
-  const result = scanFile(resolved, defaultRulesDir());
+  let result;
+  try {
+    result = scanFile(resolved, defaultRulesDir());
+  } catch (err: any) {
+    const raw = err?.message ?? String(err);
+    const msg = /semgrep/i.test(raw) ? raw : `Semgrep scan failed: ${raw}`;
+    return {
+      ok: false,
+      blocked: true,
+      output: `SCAN BLOCKED (fail-closed): ${msg}`,
+    };
+  }
   const loader = new SpectreRulesLoader(ctx.projectDir);
   loader.load();
   const { active, suppressed, blocked } = loader.applyToFindings(result.findings);
