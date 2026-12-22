@@ -17,7 +17,7 @@
   },
   "main": "./dist/index.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "dev": "ts-node src/index.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
@@ -37,5 +37,8 @@
     "typescript": "^5.4.0",
     "ts-node": "^10.9.0",
     "vitest": "^1.6.0"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }
