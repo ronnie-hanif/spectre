@@ -29,7 +29,9 @@ program
     "Permission preset: cautious | balanced | autopilot"
   )
   .option("--model <id>", "Model id to use for this session")
-  .action(async (target: string | undefined, opts: { preset?: string; model?: string }) => {
+  .option("--continue", "Resume the most recent saved session for this project")
+  .option("--resume <id>", "Resume a saved session by id (.spectre/sessions/)")
+  .action(async (target: string | undefined, opts: { preset?: string; model?: string; continue?: boolean; resume?: string }) => {
     if (!ensureSemgrep()) process.exit(2);
     try {
       const preset = opts.preset as PermissionPreset | undefined;
@@ -43,6 +45,8 @@ program
         preset,
         model: opts.model,
         skipPresetPrompt: Boolean(preset),
+        resume: opts.resume,
+        continueLast: opts.continue,
       });
       process.exit(code);
     } catch (err: any) {

@@ -39,8 +39,13 @@ import {
   formatVerifyForPrompt,
   formatWorkingStateDelta,
   getSkill,
+  latestSession,
   listRuns,
+  loadSession,
   loadSkills,
+  saveSession,
+  type HarnessPhase,
+  type StoredSession,
   normalizeScopeGlob,
   planVerification,
   refreshBranchPolicy,
@@ -89,6 +94,10 @@ export interface ChatOptions {
   skipPresetPrompt?: boolean;
   /** Optional stable workflow id for this session */
   workflowId?: string;
+  /** Resume a saved session by id (.spectre/sessions/<id>.json) */
+  resume?: string;
+  /** Resume the most recent saved session for this project */
+  continueLast?: boolean;
 }
 
 interface SessionCost {
@@ -110,11 +119,21 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
     policyVersion: harness.policyVersion,
   });
 
+  // Session resume (0.3.0): hydrate from .spectre/sessions/ when asked.
+  const resumeFrom: StoredSession | null = opts.resume
+    ? loadSession(projectDir, opts.resume)
+    : opts.continueLast
+      ? latestSession(projectDir)
+      : null;
+  const sessionId = resumeFrom?.sessionId ?? harness.runId;
+  const sessionCreatedAt = resumeFrom?.createdAt ?? new Date().toISOString();
+
   try {
     printLogo();
 
     const preset =
       opts.preset ??
+      resumeFrom?.preset ??
       (opts.skipPresetPrompt || !process.stdin.isTTY
         ? ("balanced" as PermissionPreset)
         : await pickPermissionPreset(rl));
@@ -130,15 +149,48 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
     const workingState = createWorkingState(harness.phase);
     const perf = createPerfMetrics();
 
-    let provider = opts.provider ?? firstConnectedProvider();
+    let provider =
+      opts.provider ?? resumeFrom?.provider ?? firstConnectedProvider();
     if (!provider) {
       printWarn("No provider connected yet.");
       provider = await connectFlow(rl);
     }
 
-    let model = opts.model ?? defaultModelFor(provider);
-    const cost: SessionCost = { inputTokens: 0, outputTokens: 0, usd: 0 };
-    const messages: ChatMessage[] = [];
+    let model = opts.model ?? resumeFrom?.model ?? defaultModelFor(provider);
+    const cost: SessionCost = resumeFrom
+      ? { ...resumeFrom.cost }
+      : { inputTokens: 0, outputTokens: 0, usd: 0 };
+    const messages: ChatMessage[] = resumeFrom ? [...resumeFrom.messages] : [];
+    if (resumeFrom) {
+      const phases: HarnessPhase[] = ["chat", "research", "plan", "approved", "implement", "finish"];
+      if (phases.includes(resumeFrom.phase)) harness.phase = resumeFrom.phase;
+      harness.activeSkill = resumeFrom.activeSkill;
+    }
+
+    // Persist after every completed turn; mark in-flight turns interrupted
+    // BEFORE the model runs so a crash never looks like a clean stop.
+    const persistSession = (interrupted: boolean) => {
+      try {
+        saveSession(projectDir, {
+          version: 1,
+          sessionId,
+          projectDir,
+          createdAt: sessionCreatedAt,
+          updatedAt: new Date().toISOString(),
+          provider: provider!,
+          model,
+          preset: permissions.preset,
+          phase: harness.phase,
+          activeSkill: harness.activeSkill,
+          workflowId: harness.workflowId,
+          messages,
+          cost: { ...cost },
+          interrupted,
+        });
+      } catch {
+        /* session persistence must never break the chat */
+      }
+    };
 
     printBanner({
       projectDir,
@@ -149,6 +201,21 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
       harness: describeHarness(harness),
       runId: harness.runId,
     });
+
+    if ((opts.resume || opts.continueLast) && !resumeFrom) {
+      printWarn("No saved session found for this project — starting fresh.");
+    }
+    if (resumeFrom) {
+      printMuted(
+        `  resumed session ${resumeFrom.sessionId} · ${resumeFrom.messages.length} messages · phase ${resumeFrom.phase}`
+      );
+      if (resumeFrom.interrupted) {
+        printWarn(
+          "Previous session ended mid-turn. The interrupted turn was NOT re-run — review the history and continue when ready."
+        );
+      }
+      console.log();
+    }
 
     while (true) {
       const input = (await question(rl, userPromptText())).trim();
@@ -174,11 +241,13 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
           cost,
         });
         if (result === "exit") {
+          persistSession(false);
           harness.ledger?.end();
           return 0;
         }
         if (result?.prompt) {
           messages.push({ role: "user", content: result.prompt });
+          persistSession(true);
           try {
             await agentTurn({
               rl,
@@ -199,6 +268,9 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
             printError(err.message);
             console.log();
           }
+          persistSession(false);
+        } else {
+          persistSession(false);
         }
         continue;
       }
@@ -230,6 +302,7 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
       }
 
       messages.push({ role: "user", content: userContent });
+      persistSession(true);
 
       try {
         await agentTurn({
@@ -251,6 +324,7 @@ export async function runChat(opts: ChatOptions = {}): Promise<number> {
         printError(err.message);
         console.log();
       }
+      persistSession(false);
     }
   } finally {
     harness.ledger?.end();
