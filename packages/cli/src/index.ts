@@ -9,7 +9,7 @@ import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
 import { runChat } from "@spectre-agent/agent";
 import { ensureSemgrep } from "./doctor";
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 
 const program = new Command();
 
