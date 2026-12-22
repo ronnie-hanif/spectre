@@ -1,8 +1,8 @@
 {
-  "name": "@spectre/mcp",
-  "version": "0.1.0",
+  "name": "@spectre-agent/mcp",
+  "version": "0.2.0",
   "license": "MIT",
-  "description": "Spectre MCP server — scan, deploy gate, and rules as MCP tools",
+  "description": "Spectre MCP server \u2014 scan, deploy gate, and rules as MCP tools",
   "main": "./dist/index.js",
   "bin": {
     "spectre-mcp": "./dist/index.js"
@@ -14,9 +14,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@spectre/scanner": "workspace:*",
-    "@spectre/rules": "workspace:*",
-    "@spectre/deploy-gate": "workspace:*",
+    "@spectre-agent/scanner": "workspace:*",
+    "@spectre-agent/rules": "workspace:*",
+    "@spectre-agent/deploy-gate": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.0.0"
   },
   "devDependencies": {

@@ -1,9 +1,9 @@
 import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import type { Finding, ToolName } from "@spectre/shared";
-import { defaultRulesDir, scanFile, scanFiles } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import type { Finding, ToolName } from "@spectre-agent/shared";
+import { defaultRulesDir, scanFile, scanFiles } from "@spectre-agent/scanner";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
 import type { HarnessState } from "../harness/state";
 import { jailPath } from "../harness/path-jail";
 import { validatePreWrite } from "../harness/validate-pre";

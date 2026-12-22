@@ -1,4 +1,4 @@
-import type { Finding } from "@spectre/shared";
+import type { Finding } from "@spectre-agent/shared";
 import type { HarnessPhase } from "./state";
 import type { TaskComplexity } from "./task-router";
 

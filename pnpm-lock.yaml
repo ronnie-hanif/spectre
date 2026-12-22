@@ -29,16 +29,16 @@ importers:
 
   packages/agent:
     dependencies:
-      '@spectre/providers':
+      '@spectre-agent/providers':
         specifier: workspace:*
         version: link:../providers
-      '@spectre/rules':
+      '@spectre-agent/rules':
         specifier: workspace:*
         version: link:../rules
-      '@spectre/scanner':
+      '@spectre-agent/scanner':
         specifier: workspace:*
         version: link:../scanner
-      '@spectre/shared':
+      '@spectre-agent/shared':
         specifier: workspace:*
         version: link:../shared
       chalk:
@@ -57,19 +57,19 @@ importers:
 
   packages/cli:
     dependencies:
-      '@spectre/agent':
+      '@spectre-agent/agent':
         specifier: workspace:*
         version: link:../agent
-      '@spectre/providers':
+      '@spectre-agent/providers':
         specifier: workspace:*
         version: link:../providers
-      '@spectre/rules':
+      '@spectre-agent/rules':
         specifier: workspace:*
         version: link:../rules
-      '@spectre/scanner':
+      '@spectre-agent/scanner':
         specifier: workspace:*
         version: link:../scanner
-      '@spectre/shared':
+      '@spectre-agent/shared':
         specifier: workspace:*
         version: link:../shared
       chalk:
@@ -112,13 +112,13 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.0.0
         version: 1.30.0(zod@4.1.8)
-      '@spectre/deploy-gate':
+      '@spectre-agent/deploy-gate':
         specifier: workspace:*
         version: link:../deploy-gate
-      '@spectre/rules':
+      '@spectre-agent/rules':
         specifier: workspace:*
         version: link:../rules
-      '@spectre/scanner':
+      '@spectre-agent/scanner':
         specifier: workspace:*
         version: link:../scanner
     devDependencies:
@@ -134,16 +134,16 @@ importers:
       '@opencode-ai/plugin':
         specifier: latest
         version: 1.18.18
-      '@spectre/deploy-gate':
+      '@spectre-agent/deploy-gate':
         specifier: workspace:*
         version: link:../deploy-gate
-      '@spectre/rules':
+      '@spectre-agent/rules':
         specifier: workspace:*
         version: link:../rules
-      '@spectre/scanner':
+      '@spectre-agent/scanner':
         specifier: workspace:*
         version: link:../scanner
-      '@spectre/shared':
+      '@spectre-agent/shared':
         specifier: workspace:*
         version: link:../shared
     devDependencies:
@@ -156,7 +156,7 @@ importers:
 
   packages/pr-bot:
     dependencies:
-      '@spectre/shared':
+      '@spectre-agent/shared':
         specifier: workspace:*
         version: link:../shared
     devDependencies:
@@ -175,7 +175,7 @@ importers:
 
   packages/providers:
     dependencies:
-      '@spectre/shared':
+      '@spectre-agent/shared':
         specifier: workspace:*
         version: link:../shared
     devDependencies:
@@ -191,7 +191,7 @@ importers:
 
   packages/rules:
     dependencies:
-      '@spectre/shared':
+      '@spectre-agent/shared':
         specifier: workspace:*
         version: link:../shared
       js-yaml:
@@ -213,7 +213,7 @@ importers:
 
   packages/scanner:
     dependencies:
-      '@spectre/shared':
+      '@spectre-agent/shared':
         specifier: workspace:*
         version: link:../shared
     devDependencies:

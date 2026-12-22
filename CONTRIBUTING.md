@@ -11,12 +11,12 @@ Read [SECURITY.md](./SECURITY.md) and [SPEC.md](./SPEC.md). The write gate and s
 ```bash
 # Node 20+, pnpm 9+, Semgrep on PATH for scanner tests
 
-git clone https://github.com/vercel-it/spectre
+git clone https://github.com/ronnie-hanif/spectre
 cd spectre
 pnpm install
 pnpm build
 pnpm test
-pnpm --filter @spectre/scanner test
+pnpm --filter @spectre-agent/scanner test
 sh packages/scanner/eval/run-eval.sh   # must stay 18/18 vuln, 0 FP
 ```
 

@@ -1,4 +1,4 @@
-import type { ChatMessage } from "@spectre/shared";
+import type { ChatMessage } from "@spectre-agent/shared";
 
 // ─── Deterministic context compaction (fx-style) ──────────────────────────────
 // No model call: when history grows past budget, fold the oldest turns into one

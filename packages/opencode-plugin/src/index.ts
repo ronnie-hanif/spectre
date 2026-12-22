@@ -1,12 +1,12 @@
 import { tool, type Plugin } from "@opencode-ai/plugin";
-import { ScannerDaemon, scanFile, defaultRulesDir } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
-import { formatSecurityDefaultsBlock } from "@spectre/shared";
+import { ScannerDaemon, scanFile, defaultRulesDir } from "@spectre-agent/scanner";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { formatSecurityDefaultsBlock } from "@spectre-agent/shared";
 import * as path from "path";
 import * as fs from "fs";
 
 // ─── Spectre OpenCode plugin ──────────────────────────────────────────────────
-// Registered in opencode.json: { "plugin": ["@spectre/opencode-plugin"] }
+// Registered in opencode.json: { "plugin": ["@spectre-agent/opencode-plugin"] }
 // (or an absolute path to this built file while unpublished — `spectre guard`
 // wires that up for you).
 
@@ -220,7 +220,7 @@ export const SpectrePlugin: Plugin = async (input) => {
           "Run the full pre-deploy security gate. Returns a scored report covering CVEs, secrets, auth patterns, HTTP headers, RLS, and rate limiting. Call this before suggesting a deploy.",
         args: {},
         async execute(_args, ctx) {
-          const { runDeployGate } = await import("@spectre/deploy-gate");
+          const { runDeployGate } = await import("@spectre-agent/deploy-gate");
           const gate = await runDeployGate(ctx.directory ?? projectDir);
 
           const lines = [

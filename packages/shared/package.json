@@ -1,6 +1,6 @@
 {
-  "name": "@spectre/shared",
-  "version": "0.1.0",
+  "name": "@spectre-agent/shared",
+  "version": "0.2.0",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

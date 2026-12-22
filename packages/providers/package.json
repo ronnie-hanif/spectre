@@ -1,6 +1,6 @@
 {
-  "name": "@spectre/providers",
-  "version": "0.1.0",
+  "name": "@spectre-agent/providers",
+  "version": "0.2.0",
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@spectre/shared": "workspace:*"
+    "@spectre-agent/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

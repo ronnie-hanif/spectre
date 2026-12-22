@@ -1,8 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import { runTypecheckEvidence, runVerify, type VerifyEvidence } from "./verify";
-import { defaultRulesDir, scanFiles } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
+import { defaultRulesDir, scanFiles } from "@spectre-agent/scanner";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
 
 export interface VerifyPlan {
   mode: "changed" | "full";

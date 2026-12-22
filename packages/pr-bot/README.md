@@ -49,6 +49,6 @@ suppressRules:
 ## Running locally
 
 ```bash
-npm install -g @spectre/cli
+npm install -g @spectre-agent/cli
 spectre scan --files src/ --format text
 ```

@@ -37,16 +37,16 @@ Root `package.json` scripts: `build`, `dev`, `test` (vitest workspace), `lint`/`
 
 | Package | Entry | Build | Test | Status |
 |---------|-------|-------|------|--------|
-| `@spectre/shared` | `src/index.ts` → `dist/` | `tsc` | `vitest run` (no `__tests__` present) | Real types + `security-defaults.ts` |
-| `@spectre/scanner` | `src/index.ts` (`scan.ts`, `daemon.ts`) | `tsc` | `vitest run` + `eval/run-eval.sh` | Real; needs Semgrep on PATH |
-| `@spectre/rules` | `src/loader.ts` | `tsc` | script exists; **no test files** | Real loader |
-| `@spectre/providers` | `auth.ts`, `client.ts`, `catalog.ts` | `tsc` | auth tests | Real HTTP completions |
-| `@spectre/agent` | `chat.ts` → exported `runChat` | `tsc` | rich `__tests__/` | Real harness |
-| `@spectre/cli` | `bin: spectre` → `src/index.ts` | `tsc` | script exists; **no CLI unit tests found** | Real: bare chat, `scan`, `watch`, `init`, `guard`, `auth` |
-| `@spectre/mcp` | `bin: spectre-mcp` | `tsc` | script; **no tests** | Real secondary |
-| `@spectre/opencode-plugin` | `src/index.ts` | `tsc` | script; **no tests** | Real secondary |
-| `@spectre/deploy-gate` | `src/gate.ts` | `tsc` | script; **no tests** | Real library |
-| `@spectre/pr-bot` | **none** — only `spectre-review.yml` + README | **no build** | script; **no tests** | Stub / Action packaging only |
+| `@spectre-agent/shared` | `src/index.ts` → `dist/` | `tsc` | `vitest run` (no `__tests__` present) | Real types + `security-defaults.ts` |
+| `@spectre-agent/scanner` | `src/index.ts` (`scan.ts`, `daemon.ts`) | `tsc` | `vitest run` + `eval/run-eval.sh` | Real; needs Semgrep on PATH |
+| `@spectre-agent/rules` | `src/loader.ts` | `tsc` | script exists; **no test files** | Real loader |
+| `@spectre-agent/providers` | `auth.ts`, `client.ts`, `catalog.ts` | `tsc` | auth tests | Real HTTP completions |
+| `@spectre-agent/agent` | `chat.ts` → exported `runChat` | `tsc` | rich `__tests__/` | Real harness |
+| `@spectre-agent/cli` | `bin: spectre` → `src/index.ts` | `tsc` | script exists; **no CLI unit tests found** | Real: bare chat, `scan`, `watch`, `init`, `guard`, `auth` |
+| `@spectre-agent/mcp` | `bin: spectre-mcp` | `tsc` | script; **no tests** | Real secondary |
+| `@spectre-agent/opencode-plugin` | `src/index.ts` | `tsc` | script; **no tests** | Real secondary |
+| `@spectre-agent/deploy-gate` | `src/gate.ts` | `tsc` | script; **no tests** | Real library |
+| `@spectre-agent/pr-bot` | **none** — only `spectre-review.yml` + README | **no build** | script; **no tests** | Stub / Action packaging only |
 
 ### Snapshot evidence (this environment)
 
@@ -54,7 +54,7 @@ Root `package.json` scripts: `build`, `dev`, `test` (vitest workspace), `lint`/`
 |-------|--------|
 | `pnpm -r build` | PASS (10/11) |
 | `pnpm typecheck` / `pnpm lint` | Exit 0 but **no scripts** — false green |
-| `pnpm --filter @spectre/agent test` | PASS 107 tests (workspace vitest also pulls scanner/providers) |
+| `pnpm --filter @spectre-agent/agent test` | PASS 107 tests (workspace vitest also pulls scanner/providers) |
 | `sh packages/scanner/eval/run-eval.sh` | **PASS: 18/18 vuln, 0 FP on 11 clean** |
 
 ---
@@ -184,7 +184,7 @@ Per SPEC + `future/`: Docker sandbox, host-proxy-as-LLM-path, arena, Atelier cat
 2. **Root `pnpm sandbox:build`** → `packages/sandbox` missing; real Dockerfile under `future/sandbox`.
 3. **Root `typecheck`/`lint`** no-op (no package scripts) — CI may look green without checking types via those scripts (build still runs `tsc`).
 4. **Semgrep unavailable → empty findings** (`scan.ts:177-183`) vs SPEC “every write scanned” — secrets still scanned; Semgrep half fail-open.
-5. **`@spectre/pr-bot`**: SPEC lists PR bot as shipping; package has workflow YAML only, no buildable TS.
+5. **`@spectre-agent/pr-bot`**: SPEC lists PR bot as shipping; package has workflow YAML only, no buildable TS.
 
 ---
 

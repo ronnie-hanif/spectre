@@ -11,7 +11,7 @@ import {
   loadSkills,
   phaseAllowsProductWrite,
 } from "../harness";
-import { SECURITY_DEFAULTS, formatSecurityDefaultsBlock } from "@spectre/shared";
+import { SECURITY_DEFAULTS, formatSecurityDefaultsBlock } from "@spectre-agent/shared";
 
 /** Soft budget: skills should not restate gates already in code. */
 const MAX_SKILL_BYTES = 900;

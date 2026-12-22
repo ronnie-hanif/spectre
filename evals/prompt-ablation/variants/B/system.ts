@@ -1,6 +1,6 @@
 import type { HarnessState } from "./harness/state";
 import { describeHarness, getSkill, formatSkillForPrompt } from "./harness";
-import { formatSecurityDefaultsBlock } from "@spectre/shared";
+import { formatSecurityDefaultsBlock } from "@spectre-agent/shared";
 
 /**
  * Spectre system prompt — keep short. Hard gates live in validate_pre / gateWrite /

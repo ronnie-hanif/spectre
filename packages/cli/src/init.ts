@@ -2,8 +2,8 @@ import * as fs from "fs";
 import * as path from "path";
 import chalk from "chalk";
 import ora from "ora";
-import { SpectreRulesLoader } from "@spectre/rules";
-import { formatSecurityDefaultsBlock } from "@spectre/shared";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { formatSecurityDefaultsBlock } from "@spectre-agent/shared";
 
 // ─── spectre init ──────────────────────────────────────────────────────────────
 // Zero-Docker setup path. Works with Claude Code, OpenCode, and Conductor.
@@ -227,7 +227,7 @@ function generateClaudeSettings(): object {
     mcpServers: {
       spectre: {
         command: "npx",
-        args: ["@spectre/mcp"],
+        args: ["@spectre-agent/mcp"],
       },
     },
   };
@@ -252,8 +252,8 @@ function patchOpenCodeConfig(projectDir: string): void {
 
   // Add Spectre plugin
   config.plugin = [
-    ...(config.plugin ?? []).filter((p: string) => p !== "@spectre/opencode-plugin"),
-    "@spectre/opencode-plugin",
+    ...(config.plugin ?? []).filter((p: string) => p !== "@spectre-agent/opencode-plugin"),
+    "@spectre-agent/opencode-plugin",
   ];
 
   // Add Spectre MCP server
@@ -261,7 +261,7 @@ function patchOpenCodeConfig(projectDir: string): void {
     ...(config.mcp ?? {}),
     spectre: {
       type: "local",
-      command: ["npx", "@spectre/mcp"],
+      command: ["npx", "@spectre-agent/mcp"],
     },
   };
 

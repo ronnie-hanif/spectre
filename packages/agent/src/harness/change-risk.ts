@@ -2,7 +2,7 @@
 
 export type ChangeRisk = "low" | "medium" | "high";
 
-import type { PermissionEffect, PermissionPreset, ToolName } from "@spectre/shared";
+import type { PermissionEffect, PermissionPreset, ToolName } from "@spectre-agent/shared";
 
 const HIGH_PATH =
   /(^|\/)(auth|authorization|permission|security|secret|secrets|\.github\/workflows|infra|terraform|docker|k8s|kubernetes|migration|migrations|ci)(\/|$)/i;

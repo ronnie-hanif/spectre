@@ -9,7 +9,7 @@
  *   "mcpServers": {
  *     "spectre": {
  *       "command": "npx",
- *       "args": ["@spectre/mcp"]
+ *       "args": ["@spectre-agent/mcp"]
  *     }
  *   }
  * }
@@ -19,7 +19,7 @@
  *   "mcp": {
  *     "spectre": {
  *       "type": "local",
- *       "command": ["npx", "@spectre/mcp"]
+ *       "command": ["npx", "@spectre-agent/mcp"]
  *     }
  *   }
  * }
@@ -33,9 +33,9 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import * as path from "path";
 import * as fs from "fs";
-import { scanFile, defaultRulesDir } from "@spectre/scanner";
-import { SpectreRulesLoader } from "@spectre/rules";
-import { runDeployGate } from "@spectre/deploy-gate";
+import { scanFile, defaultRulesDir } from "@spectre-agent/scanner";
+import { SpectreRulesLoader } from "@spectre-agent/rules";
+import { runDeployGate } from "@spectre-agent/deploy-gate";
 
 const projectDir = process.cwd();
 

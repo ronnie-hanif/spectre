@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { EventEmitter } from "events";
-import type { Finding, ScanResult, Severity } from "@spectre/shared";
+import type { Finding, ScanResult, Severity } from "@spectre-agent/shared";
 import {
   collectScannableFiles,
   detectSecretsInContent,

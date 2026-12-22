@@ -2,7 +2,7 @@ import { spawnSync } from "child_process";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import type { Finding, ScanResult, Severity } from "@spectre/shared";
+import type { Finding, ScanResult, Severity } from "@spectre-agent/shared";
 
 // ─── Spectre scan engine ──────────────────────────────────────────────────────
 // Pure scanning primitives shared by the CLI (`spectre scan`), the watcher

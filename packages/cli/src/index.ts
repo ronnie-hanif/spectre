@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import * as path from "path";
-import type { PermissionPreset, Severity } from "@spectre/shared";
+import type { PermissionPreset, Severity } from "@spectre-agent/shared";
 import { runScan } from "./scan";
 import { runInit } from "./init";
 import { runWatch } from "./watch";
 import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
-import { runChat } from "@spectre/agent";
+import { runChat } from "@spectre-agent/agent";
+import { ensureSemgrep } from "./doctor";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 
 const program = new Command();
 
@@ -26,6 +27,7 @@ program
   )
   .option("--model <id>", "Model id to use for this session")
   .action(async (target: string | undefined, opts: { preset?: string; model?: string }) => {
+    if (!ensureSemgrep()) process.exit(2);
     try {
       const preset = opts.preset as PermissionPreset | undefined;
       if (preset && !["cautious", "balanced", "autopilot"].includes(preset)) {
@@ -57,6 +59,7 @@ program
   .option("--fail-on-block", "Exit 1 on findings at/above the block threshold (default behavior)")
   .option("--block-on <severity>", "Block threshold: critical | warning | info")
   .action(async (target = ".", opts: { staged: boolean; files?: string; format?: string; output?: string; blockOn?: Severity }) => {
+    if (!ensureSemgrep()) process.exit(2);
     try {
       const code = await runScan(target, {
         staged: opts.staged,
@@ -85,6 +88,7 @@ program
   .command("watch [path]")
   .description("Live session: scan the workspace, then stream findings on every write")
   .action(async (target = ".") => {
+    if (!ensureSemgrep()) process.exit(2);
     try {
       await runWatch(target);
     } catch (err: any) {
@@ -122,7 +126,7 @@ program
   .action(async () => {
     // Reuse chat connect by opening a short-lived flow via runChat is heavy;
     // import providers directly for CLI auth list/status.
-    const { listAuth, authPath, firstConnectedProvider } = await import("@spectre/providers");
+    const { listAuth, authPath, firstConnectedProvider } = await import("@spectre-agent/providers");
     const chalk = (await import("chalk")).default;
     const connected = listAuth();
     console.log();

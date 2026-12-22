@@ -31,19 +31,19 @@ jobs:
       - name: Install Semgrep
         run: pip install semgrep --break-system-packages
 
-      # Build Spectre from source until @spectre/cli is published to npm.
-      # Inside vercel-it/spectre itself, the PR checkout IS the source.
+      # Build Spectre from source until @spectre-agent/cli is published to npm.
+      # Inside ronnie-hanif/spectre itself, the PR checkout IS the source.
       - name: Use PR checkout as Spectre source
-        if: github.repository == 'vercel-it/spectre'
+        if: github.repository == 'ronnie-hanif/spectre'
         run: ln -s "$GITHUB_WORKSPACE" spectre-src
 
       - name: Checkout Spectre source (external repos)
-        if: github.repository != 'vercel-it/spectre'
+        if: github.repository != 'ronnie-hanif/spectre'
         uses: actions/checkout@v4
         with:
-          repository: vercel-it/spectre
+          repository: ronnie-hanif/spectre
           path: spectre-src
-          # While vercel-it/spectre is private, set a repo secret
+          # While ronnie-hanif/spectre is private, set a repo secret
           # SPECTRE_REPO_TOKEN (PAT with repo read) — remove after open-sourcing.
           token: ${{ secrets.SPECTRE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
 
@@ -51,7 +51,7 @@ jobs:
         working-directory: spectre-src
         run: |
           pnpm install --frozen-lockfile
-          pnpm --filter @spectre/cli... build
+          pnpm --filter @spectre-agent/cli... build
 
       - name: Get changed files
         id: changed
@@ -103,7 +103,7 @@ jobs:
                   '',
                   'No security findings in the changed files.',
                   '',
-                  `Scanned ${Object.keys(results).length} files · Powered by [Spectre](https://github.com/vercel-it/spectre)`
+                  `Scanned ${Object.keys(results).length} files · Powered by [Spectre](https://github.com/ronnie-hanif/spectre)`
                 ].join('\n')
               })
               return
@@ -172,7 +172,7 @@ jobs:
                 ? '**Findings outside the diff hunks:**\n' + undeliverable.join('\n')
                 : 'Inline comments have been added to the affected lines.',
               '',
-              `Powered by [Spectre](https://github.com/vercel-it/spectre) · suppress a rule in \`.spectrerules\` if it's a false positive`
+              `Powered by [Spectre](https://github.com/ronnie-hanif/spectre) · suppress a rule in \`.spectrerules\` if it's a false positive`
             ].join('\n')
 
             await github.rest.pulls.createReview({

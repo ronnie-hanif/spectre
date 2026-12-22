@@ -1,6 +1,6 @@
 import type { HarnessState } from "./harness/state";
 import { describeHarness, getSkill, formatSkillForPrompt } from "./harness";
-import { formatSecurityDefaultsBlock } from "@spectre/shared";
+import { formatSecurityDefaultsBlock } from "@spectre-agent/shared";
 
 export function buildSystemPrompt(projectDir: string, harness?: HarnessState): string {
   const skillName = harness?.activeSkill ?? "spectre-orchestrator";

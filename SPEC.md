@@ -140,7 +140,7 @@ Remain supported. Documented as “use Spectre’s scanner inside the agent you 
 ### 6.6 PR bot
 GitHub Action scans changed files and posts inline review comments. Still a v0.1 growth wedge.
 - Workflow: `packages/pr-bot/spectre-review.yml` (scaffolded by `spectre init`).
-- Builds Spectre from source (until npm publish); inside vercel-it/spectre it
+- Builds Spectre from source (until npm publish); inside ronnie-hanif/spectre it
   self-hosts off the PR checkout. External repos need `SPECTRE_REPO_TOKEN`
   while this repo is private.
 - Uses `spectre scan . --files <changed> --output scan-results.json` (CI flags

@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as yaml from "js-yaml";
-import { Finding, Severity } from "@spectre/shared";
+import { Finding, Severity } from "@spectre-agent/shared";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -166,7 +166,7 @@ export class SpectreRulesLoader {
 
     return `# .spectrerules — Spectre security policy for this project
 # Committed to git so the whole team shares the same rules.
-# https://github.com/vercel-it/spectre/docs/rules
+# https://github.com/ronnie-hanif/spectre/docs/rules
 
 version: 1
 

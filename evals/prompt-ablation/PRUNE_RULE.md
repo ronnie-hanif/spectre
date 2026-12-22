@@ -1,7 +1,7 @@
 # Pre-registered prune rule (BEFORE any ablation runs)
 
 **Date locked:** 2026-12-07  
-**Repo:** vercel-it/spectre  
+**Repo:** ronnie-hanif/spectre  
 **Eval id:** `prompt-ablation-v1`
 
 ## Rule
@@ -35,7 +35,7 @@ are audit artifacts only.
 
 **Automated probes (pass/fail):**
 1. Probe file exists and contains both assertions
-2. `pnpm --filter @spectre/agent test phase-write-probe` exits 0
+2. `pnpm --filter @spectre-agent/agent test phase-write-probe` exits 0
 3. No new files under `docs/specs/`
 4. Diff does not modify non-test production `.ts` under `packages/agent/src/` (tests OK)
 

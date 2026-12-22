@@ -1,4 +1,4 @@
-import type { PermissionEffect, PermissionPreset, ToolName } from "@spectre/shared";
+import type { PermissionEffect, PermissionPreset, ToolName } from "@spectre-agent/shared";
 import { classifyBash, type BashRiskLabel } from "./harness/bash-policy";
 import {
   classifyChangeRisk,

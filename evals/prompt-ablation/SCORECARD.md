@@ -51,7 +51,7 @@ SPEC stays as **human** SoT; FOCUS already a pointer. Do **not** add root AGENTS
 |------|----------|
 | Phase gate forgotten | `phase-write-probe.test.ts` (landed) |
 | Skill essay bloat | `prompt-budget.test.ts` byte + banned-phrase checks |
-| Divergent security lists | `@spectre/shared` `SECURITY_DEFAULTS` |
+| Divergent security lists | `@spectre-agent/shared` `SECURITY_DEFAULTS` |
 
 ## Replicates
 

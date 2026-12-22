@@ -1,7 +1,7 @@
 {
-  "name": "@spectre/cli",
-  "version": "0.1.0",
-  "description": "Spectre — open-source coding agent with security built in",
+  "name": "@spectre-agent/cli",
+  "version": "0.2.0",
+  "description": "Spectre \u2014 open-source coding agent with security built in",
   "license": "MIT",
   "bin": {
     "spectre": "./dist/index.js"
@@ -14,11 +14,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@spectre/agent": "workspace:*",
-    "@spectre/providers": "workspace:*",
-    "@spectre/rules": "workspace:*",
-    "@spectre/scanner": "workspace:*",
-    "@spectre/shared": "workspace:*",
+    "@spectre-agent/agent": "workspace:*",
+    "@spectre-agent/providers": "workspace:*",
+    "@spectre-agent/rules": "workspace:*",
+    "@spectre-agent/scanner": "workspace:*",
+    "@spectre-agent/shared": "workspace:*",
     "chalk": "^5.3.0",
     "commander": "^12.0.0",
     "ora": "^8.0.0"

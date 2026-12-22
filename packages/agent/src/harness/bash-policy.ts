@@ -1,4 +1,4 @@
-import type { PermissionEffect, PermissionPreset } from "@spectre/shared";
+import type { PermissionEffect, PermissionPreset } from "@spectre-agent/shared";
 
 /** Vegvisir-inspired risk labels for bash classification. */
 export type BashRiskLabel =

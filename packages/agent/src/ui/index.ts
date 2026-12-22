@@ -1,6 +1,6 @@
 import * as readline from "readline";
 import chalk from "chalk";
-import type { PermissionPreset } from "@spectre/shared";
+import type { PermissionPreset } from "@spectre-agent/shared";
 import { rule, statusDot, theme, type StatusKind } from "./theme";
 import {
   LOGO_ANSI_SHADOW,

@@ -29,9 +29,10 @@ across an 11-file clean corpus:
 sh packages/scanner/eval/run-eval.sh
 ```
 
-> **Status (pre-release):** agent chat, harness, write gate, verify-first
-> controls, CCR, and terminal UI are on this branch. Plugin path (`guard`, MCP,
-> OpenCode) remains supported. npm publish pending.
+> **Status (v0.2.0):** agent chat, harness, write gate, verify-first
+> controls, CCR, and terminal UI. Plugin path (`guard`, MCP,
+> OpenCode) remains supported. The write gate fails closed: if the
+> scanner cannot run, writes are blocked — never silently passed.
 
 ---
 
@@ -59,18 +60,34 @@ moat is the write gate — not another chat UI.
 
 ---
 
-## Install (from source — npm publish pending)
+## Install
+
+Requirements: Node ≥ 20 and [Semgrep](https://semgrep.dev) — the write gate
+runs on it. Spectre checks for Semgrep at startup and, if it's missing,
+prints install instructions and exits rather than running unscanned.
 
 ```bash
-git clone https://github.com/vercel-it/spectre.git && cd spectre
-brew install semgrep          # required for the write gate + scan
-pnpm install && pnpm --filter @spectre/shared --filter @spectre/rules \
-               --filter @spectre/scanner --filter @spectre/providers \
-               --filter @spectre/agent --filter @spectre/cli build
-cd packages/cli && pnpm link --global
+# 1. Semgrep (the security gate)
+brew install semgrep            # macOS
+# pipx install semgrep          # Linux / Windows
+
+# 2. Spectre
+npm install -g @spectre-agent/cli
+
+# 3. Run it in your project
+cd your-project && spectre
 ```
 
-Requirements: Node ≥ 20, pnpm 9, [Semgrep](https://semgrep.dev).
+From source:
+
+```bash
+git clone https://github.com/ronnie-hanif/spectre.git && cd spectre
+brew install semgrep          # required for the write gate + scan
+pnpm install && pnpm --filter @spectre-agent/shared --filter @spectre-agent/rules \
+               --filter @spectre-agent/scanner --filter @spectre-agent/providers \
+               --filter @spectre-agent/agent --filter @spectre-agent/cli build
+cd packages/cli && pnpm link --global
+```
 
 ## Use
 
