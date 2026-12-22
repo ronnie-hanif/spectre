@@ -14,7 +14,8 @@
     "dev": "pnpm -r --parallel dev",
     "test": "vitest run",
     "typecheck": "pnpm -r --filter \"./packages/**\" typecheck",
-    "release": "changeset publish"
+    "release": "changeset publish",
+    "bench:startup": "node scripts/bench-startup.mjs"
   },
   "devDependencies": {
     "@changesets/cli": "^2.27.0",

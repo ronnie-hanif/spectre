@@ -2,13 +2,15 @@
 import { Command } from "commander";
 import * as path from "path";
 import type { PermissionPreset, Severity } from "@spectre-agent/shared";
-import { runScan } from "./scan";
-import { runInit } from "./init";
-import { runWatch } from "./watch";
-import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
-import { runChat } from "@spectre-agent/agent";
 import { ensureSemgrep } from "./doctor";
-import { runHaunt } from "./haunt";
+
+// ─── Lazy command loading (0.3.0) ─────────────────────────────────────────────
+// Command modules (chat/agent, scan, init, watch, guard, haunt) load ONLY when
+// their command runs. --version / --help / auth must not pay for the agent
+// stack or for ora (init-only). Keep this file free of heavy static imports;
+// the startup benchmark in CI (scripts/bench-startup.mjs) guards the budget.
+const VALID_AGENTS = ["opencode", "claude"] as const;
+type AgentName = (typeof VALID_AGENTS)[number];
 
 const VERSION = "0.2.1";
 
@@ -35,6 +37,7 @@ program
         console.error(`  Unknown preset '${preset}'. Use cautious | balanced | autopilot`);
         process.exit(2);
       }
+      const { runChat } = await import("@spectre-agent/agent");
       const code = await runChat({
         projectDir: target ? path.resolve(target) : process.cwd(),
         preset,
@@ -62,6 +65,7 @@ program
   .action(async (target = ".", opts: { staged: boolean; files?: string; format?: string; output?: string; blockOn?: Severity }) => {
     if (!ensureSemgrep()) process.exit(2);
     try {
+      const { runScan } = await import("./scan");
       const code = await runScan(target, {
         staged: opts.staged,
         files: opts.files,
@@ -87,6 +91,7 @@ program
   .action(async (target = ".", opts: { dryRun: boolean; maxCandidates?: string; maxCostUsd?: string }) => {
     if (!ensureSemgrep()) process.exit(2);
     try {
+      const { runHaunt } = await import("./haunt");
       const code = await runHaunt(target, {
         dryRun: opts.dryRun,
         maxCandidates: opts.maxCandidates ? parseInt(opts.maxCandidates, 10) : undefined,
@@ -104,7 +109,10 @@ program
 program
   .command("init [projectDir]")
   .description("Scaffold .spectrerules, a git pre-commit hook, and the PR bot workflow")
-  .action(async (projectDir = ".") => runInit(path.resolve(projectDir)));
+  .action(async (projectDir = ".") => {
+    const { runInit } = await import("./init");
+    return runInit(path.resolve(projectDir));
+  });
 
 // ─── spectre watch ────────────────────────────────────────────────────────────
 
@@ -114,6 +122,7 @@ program
   .action(async (target = ".") => {
     if (!ensureSemgrep()) process.exit(2);
     try {
+      const { runWatch } = await import("./watch");
       await runWatch(target);
     } catch (err: any) {
       console.error("  spectre watch failed: " + err.message);
@@ -134,6 +143,7 @@ program
       process.exit(2);
     }
     try {
+      const { runGuard } = await import("./guard");
       const code = await runGuard(agent as AgentName, target, { dryRun: opts.dryRun });
       process.exit(code);
     } catch (err: any) {

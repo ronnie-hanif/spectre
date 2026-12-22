@@ -37,3 +37,6 @@ jobs:
 
       - name: Scanner eval (18/18 vuln fixtures, 0 false positives required)
         run: sh packages/scanner/eval/run-eval.sh
+
+      - name: Startup budget (spectre --version median)
+        run: node scripts/bench-startup.mjs
