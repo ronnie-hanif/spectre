@@ -1,7 +1,8 @@
 # Haunt — Agentic Security Audit Spec (v0.3, first feature)
 
 > Feature spec for Spectre 0.3. Companion to SPEC.md (product spec).
-> Status: DRAFT for review. If it isn't in here, it isn't in Haunt v1.
+> Status: APPROVED 2026-12-21 (open questions resolved in §14).
+> If it isn't in here, it isn't in Haunt v1.
 
 ---
 
@@ -268,11 +269,15 @@ already cover, a web dashboard (report.md is the UI).
 | M3 | Revalidator + report: fresh-context refutation, report.md traffic light, appendix | Refuted fixture finding lands in appendix with refutation text |
 | M4 | Surfaces + resume: chat tool, MCP tool, `--resume`, `--diff`, kill-resume test | All §12 pass bars green in CI |
 
-## 14. Open questions (need Ronnie's call before M2)
+## 14. Decisions (Ronnie, 2026-12-21)
 
-1. Default `--max-cost-usd`: 10 — right for a first run on a small app?
-2. Should `needs-human` findings block the traffic light at "Fix before
-   sharing", or sit below confirmed findings without changing it?
-3. Two-tier models assume a cheap model is connected; if the user only
-   has one provider/model, triage and revalidation use it for both —
-   acceptable for v1?
+1. **Default `--max-cost-usd` is 10.** Confirmed as specced in §8.
+2. **`needs-human` findings hold the traffic light.** Any unresolved
+   `needs-human` finding keeps the report at "Fix before sharing" — the
+   light cannot go green while a human judgement call is outstanding.
+   (Amends §5: traffic-light computation must count open `needs-human`
+   findings, not only confirmed ones.)
+3. **Single-model fallback is acceptable for v1.** If the user has only
+   one provider/model connected, triage and revalidation both use it.
+   The two-tier cost optimisation applies only when a distinct cheap
+   model is available.
