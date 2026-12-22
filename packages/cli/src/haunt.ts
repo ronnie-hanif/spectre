@@ -5,7 +5,9 @@ import { runHauntDryRun, runHaunt } from "@spectre-agent/agent";
 // M1: --dry-run builds the candidate queue with zero model calls.
 // M2: a full run investigates the queue with read-only agents under hard
 // caps; --resume continues the latest unfinished run without re-billing
-// completed candidates. Revalidation + the traffic-light report are M3.
+// completed candidates.
+// M3: confirmed findings are revalidated by a fresh-context sceptic, and
+// every run ends with findings.json + a traffic-light report.md.
 
 export interface HauntCommandOptions {
   dryRun?: boolean;
@@ -71,6 +73,10 @@ export async function runHauntCommand(target: string, opts: HauntCommandOptions)
           } else {
             console.log(`  ${c.file}:${c.line} → error: ${ev.error} · spend $${ev.spendUsd.toFixed(4)}`);
           }
+        } else if (ev.type === "revalidated") {
+          const tag = ev.revalidation.outcome === "survived" ? "survived re-check ✓" :
+            ev.revalidation.outcome === "refuted" ? "REFUTED on re-check" : "re-check uncertain";
+          console.log(`  ${ev.candidate.file}:${ev.candidate.line} → ${tag} · spend $${ev.spendUsd.toFixed(4)}`);
         } else if (ev.type === "capped") {
           console.log();
           console.log(`  ⛔ Cap hit: ${ev.reason}. Partial results are saved — resume with:`);
@@ -86,8 +92,12 @@ export async function runHauntCommand(target: string, opts: HauntCommandOptions)
       `  confirmed ${counts.confirmed} · dismissed ${counts.dismissed} · needs-human ${counts.needsHuman} · errors ${counts.error}`
     );
     console.log(`  spend: $${result.spendUsd.toFixed(4)} of $${result.run.caps.maxCostUsd} cap`);
-    console.log(`  State: ${path.relative(process.cwd(), result.dir) || result.dir} (verdicts.jsonl)`);
-    console.log("  Revalidation + the plain-language report arrive in M3.");
+    const light =
+      result.report.trafficLight === "safe" ? "🟢 Safe to share" :
+      result.report.trafficLight === "serious" ? "🔴 Serious problems" : "🟡 Fix before sharing";
+    console.log(`  Verdict: ${light} — confirmed ${result.report.confirmed.length} · unverified ${result.report.unverified.length} · needs-human ${result.report.needsHuman.length} · refuted ${result.report.refuted.length}`);
+    console.log(`  Report: ${path.relative(process.cwd(), path.join(result.dir, "report.md"))}`);
+    console.log(`  State: ${path.relative(process.cwd(), result.dir) || result.dir}`);
     console.log();
     return 0;
   } catch (err: any) {

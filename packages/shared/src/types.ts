@@ -168,6 +168,7 @@ export interface HauntRun {
   finishedAt?: string
   spendUsd?: number
   verdictCounts?: { confirmed: number; dismissed: number; needsHuman: number; error: number }
+  revalidationCounts?: { survived: number; refuted: number; uncertain: number }
 }
 
 /** Why an investigator dismissed a candidate (HAUNT.md §7.2). */
@@ -199,4 +200,51 @@ export interface Verdict {
   /** Model + spend that produced this verdict (orchestrator-stamped). */
   model?: string
   costUsd?: number
+}
+
+/**
+ * Fresh-context revalidation of a confirmed verdict (HAUNT.md §7.3).
+ * The revalidator sees only the finding + evidence, never the
+ * investigator's reasoning, and tries to refute it.
+ */
+export interface Revalidation {
+  candidateId: string
+  outcome: 'survived' | 'refuted' | 'uncertain'
+  /** Required when outcome=refuted: the protection found, with file:line. */
+  refutation?: string
+  note: string
+  model?: string
+  costUsd?: number
+}
+
+export interface HauntFinding {
+  candidate: HauntCandidate
+  verdict: Verdict
+  revalidation?: Revalidation
+}
+
+export type TrafficLight = 'safe' | 'fix-first' | 'serious'
+
+/**
+ * The run report (HAUNT.md §7.4). Every number in report.md is countable
+ * from this structure. Traffic light rules (§5 + §14 decision 2):
+ * any survived critical → serious; any other confirmed, any unverified
+ * confirmed, any open needs-human, any error, or a capped run →
+ * fix-first; otherwise safe.
+ */
+export interface HauntReport {
+  hauntId: string
+  generatedAt: string
+  trafficLight: TrafficLight
+  /** Confirmed and survived revalidation. */
+  confirmed: HauntFinding[]
+  /** Confirmed but revalidation was uncertain or never ran. */
+  unverified: HauntFinding[]
+  needsHuman: HauntFinding[]
+  /** Confirmed by the investigator, refuted on revalidation (appendix). */
+  refuted: HauntFinding[]
+  dismissed: HauntFinding[]
+  errors: Array<{ candidateId: string; error: string }>
+  spendUsd: number
+  capped: boolean
 }

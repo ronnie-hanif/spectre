@@ -83,9 +83,11 @@ export function runHauntDryRun(projectDir: string, opts: HauntOptions = {}): Hau
 
 // ─── M2: investigation orchestration ─────────────────────────────────────────
 
-import type { ProviderId, Verdict } from "@spectre-agent/shared";
+import type { HauntReport, ProviderId, Revalidation, Verdict } from "@spectre-agent/shared";
 import { complete as providerComplete, defaultModelFor, firstConnectedProvider } from "@spectre-agent/providers";
 import { investigateCandidate, type CompleteFn } from "./investigator";
+import { revalidateFinding } from "./revalidator";
+import { buildReport, writeReport } from "./report";
 
 export interface HauntRunOptions extends HauntOptions {
   model?: string;
@@ -100,13 +102,17 @@ export interface HauntRunOptions extends HauntOptions {
 export type HauntProgressEvent =
   | { type: "start"; run: HauntRun; pending: number; total: number }
   | { type: "candidate"; candidate: HauntCandidate; verdict: Verdict | null; error?: string; spendUsd: number }
+  | { type: "revalidated"; candidate: HauntCandidate; revalidation: Revalidation; spendUsd: number }
   | { type: "capped"; reason: string; spendUsd: number }
+  | { type: "report"; report: HauntReport }
   | { type: "done"; run: HauntRun };
 
 export interface HauntRunResult {
   run: HauntRun;
   dir: string;
   verdicts: Verdict[];
+  revalidations: Revalidation[];
+  report: HauntReport;
   errors: Record<string, string>;
   spendUsd: number;
   capped: boolean;
@@ -117,6 +123,7 @@ interface LoadedRun {
   run: HauntRun;
   candidates: HauntCandidate[];
   verdicts: Verdict[];
+  revalidations: Revalidation[];
   errors: Record<string, string>;
   dir: string;
 }
@@ -145,7 +152,8 @@ export function loadHauntRun(projectDir: string, hauntId: string): LoadedRun | n
       if (l.error) errors[l.candidateId] = l.error;
       else verdicts.push(l);
     }
-    return { run, candidates, verdicts, errors, dir };
+    const revalidations = readJsonl<Revalidation>(path.join(dir, "revalidations.jsonl"));
+    return { run, candidates, verdicts, revalidations, errors, dir };
   } catch {
     return null;
   }
@@ -207,6 +215,7 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
   let candidates: HauntCandidate[];
   let dir: string;
   const verdicts: Verdict[] = loaded ? [...loaded.verdicts] : [];
+  const revalidations: Revalidation[] = loaded ? [...loaded.revalidations] : [];
   const errors: Record<string, string> = loaded ? { ...loaded.errors } : {};
   let spend = loaded?.run.spendUsd ?? 0;
 
@@ -331,6 +340,63 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
   const workerCount = Math.max(1, Math.min(run.caps.concurrency, pending.length || 1));
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
+  // ─── M3: revalidate every confirmed verdict (fresh context) ──────────────
+  // Same caps, same spend pool. Confirmed findings that don't get a
+  // revalidation (cap) stay "unverified" in the report — never silently
+  // promoted. Already-revalidated findings (resume) are not re-billed.
+  const revalCounts = () => {
+    const c = { survived: 0, refuted: 0, uncertain: 0 };
+    for (const r of revalidations) c[r.outcome]++;
+    return c;
+  };
+  {
+    const candidateById = new Map(candidates.map((c) => [c.id, c]));
+    const already = new Set(revalidations.map((r) => r.candidateId));
+    const todoReval = verdicts.filter(
+      (v) => v.outcome === "confirmed" && !already.has(v.candidateId)
+    );
+    let rIdx = 0;
+    const revalWorker = async () => {
+      while (true) {
+        if (capped) return;
+        if (spend >= run.caps.maxCostUsd) {
+          capped = true;
+          capReason = `cost cap $${run.caps.maxCostUsd} reached`;
+          return;
+        }
+        if ((Date.now() - startedMs) / 60_000 >= run.caps.maxDurationMinutes) {
+          capped = true;
+          capReason = `duration cap ${run.caps.maxDurationMinutes}m reached`;
+          return;
+        }
+        const verdict = todoReval[rIdx++];
+        if (!verdict) return;
+        const candidate = candidateById.get(verdict.candidateId);
+        if (!candidate) continue;
+        const { revalidation, costUsd } = await revalidateFinding(candidate, verdict, {
+          projectDir: root,
+          model,
+          provider,
+          complete,
+        });
+        spend += costUsd;
+        revalidations.push(revalidation);
+        fs.appendFileSync(
+          path.join(dir, "revalidations.jsonl"),
+          JSON.stringify(revalidation) + "\n"
+        );
+        run.spendUsd = spend;
+        run.revalidationCounts = revalCounts();
+        writeRun(dir, run);
+        opts.onProgress?.({ type: "revalidated", candidate, revalidation, spendUsd: spend });
+      }
+    };
+    const rWorkers = Math.max(1, Math.min(run.caps.concurrency, todoReval.length || 1));
+    if (todoReval.length) {
+      await Promise.all(Array.from({ length: rWorkers }, () => revalWorker()));
+    }
+  }
+
   if (capped) {
     run.status = "capped";
     opts.onProgress?.({ type: "capped", reason: capReason!, spendUsd: spend });
@@ -340,8 +406,14 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
   }
   run.spendUsd = spend;
   run.verdictCounts = counts();
+  run.revalidationCounts = revalCounts();
   writeRun(dir, run);
+
+  // ─── M3: report (findings.json + report.md) ──────────────────────────────
+  const report = buildReport({ run, candidates, verdicts, revalidations, errors, spendUsd: spend });
+  writeReport(dir, report, run);
+  opts.onProgress?.({ type: "report", report });
   opts.onProgress?.({ type: "done", run });
 
-  return { run, dir, verdicts, errors, spendUsd: spend, capped, capReason };
+  return { run, dir, verdicts, revalidations, report, errors, spendUsd: spend, capped, capReason };
 }
