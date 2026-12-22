@@ -2,6 +2,15 @@
   "name": "@spectre-agent/shared",
   "version": "0.2.0",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ronnie-hanif/spectre.git",
+    "directory": "packages/shared"
+  },
+  "homepage": "https://github.com/ronnie-hanif/spectre#readme",
+  "bugs": {
+    "url": "https://github.com/ronnie-hanif/spectre/issues"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
