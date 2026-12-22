@@ -1,6 +1,6 @@
 {
   "name": "@spectre-agent/mcp",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Spectre MCP server \u2014 scan, deploy gate, and rules as MCP tools",
   "license": "MIT",
   "repository": {

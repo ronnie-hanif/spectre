@@ -1,6 +1,6 @@
 {
   "name": "@spectre-agent/opencode-plugin",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Spectre security plugin for OpenCode \u2014 intercepts writes, scans in real time",
   "license": "MIT",
   "repository": {

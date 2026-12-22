@@ -111,8 +111,19 @@ In-session slash commands:
 /scope <glob…>      → limit implement writes (/scope clear)
 /allow-main         → permit product writes on main/master
 /runs               → list recent .spectre/runs/
+/skills /skill <n>  → list / activate skills (incl. shared .agents/skills)
 /connect /models /cost /permissions /status /help /exit
 ```
+
+Sessions persist per turn under `.spectre/sessions/` — pick up where you
+left off with `spectre --continue`, or `spectre --resume <id>` for a specific
+session. A session that ended mid-turn is flagged on resume; the interrupted
+turn is never re-run automatically.
+
+Project conventions: Spectre reads `AGENTS.md` (root + nested, per-directory
+scope) and shared skills from `.agents/skills/` — the same files other
+agents use. Both sit below the security gates: they guide style and
+workflow, never override them.
 
 ### Terminal design
 
@@ -211,7 +222,9 @@ future/          # deferred (sandbox, arena, …)
 - [x] Terminal UI design system (theme, status dots, prompts)
 - [ ] Dogfood on real projects; drive FP rate to ~0
 - [ ] PR bot posts verified inline comments
-- [ ] Publish to npm
+- [x] Publish to npm (@spectre-agent/*)
+- [x] 0.3.0 fx foundations: lazy CLI + startup budget in CI, batched verify,
+      AGENTS.md, shared .agents/skills, resumable sessions, Haunt M1 dry-run
 - [ ] Streaming token UI polish
 - [ ] Optional: oracle/grill-me style skills (Atelier-inspired expansions)
 
