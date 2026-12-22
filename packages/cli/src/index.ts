@@ -8,6 +8,7 @@ import { runWatch } from "./watch";
 import { runGuard, VALID_AGENTS, type AgentName } from "./guard";
 import { runChat } from "@spectre-agent/agent";
 import { ensureSemgrep } from "./doctor";
+import { runHaunt } from "./haunt";
 
 const VERSION = "0.2.1";
 
@@ -71,6 +72,29 @@ program
       process.exit(code);
     } catch (err: any) {
       console.error("  spectre scan failed: " + err.message);
+      process.exit(2);
+    }
+  });
+
+// ─── spectre haunt ────────────────────────────────────────────────────────────
+
+program
+  .command("haunt [path]")
+  .description("Agentic security audit (HAUNT.md). M1: --dry-run builds the candidate queue")
+  .option("--dry-run", "List candidates and persist run state; make no model calls", false)
+  .option("--max-candidates <n>", "Cap the candidate queue (default 200)")
+  .option("--max-cost-usd <n>", "Hard spend cap for investigation (default 10; M2)")
+  .action(async (target = ".", opts: { dryRun: boolean; maxCandidates?: string; maxCostUsd?: string }) => {
+    if (!ensureSemgrep()) process.exit(2);
+    try {
+      const code = await runHaunt(target, {
+        dryRun: opts.dryRun,
+        maxCandidates: opts.maxCandidates ? parseInt(opts.maxCandidates, 10) : undefined,
+        maxCostUsd: opts.maxCostUsd ? parseFloat(opts.maxCostUsd) : undefined,
+      });
+      process.exit(code);
+    } catch (err: any) {
+      console.error("  spectre haunt failed: " + err.message);
       process.exit(2);
     }
   });

@@ -144,6 +144,16 @@ export function scanFiles(files: string[], rulesDir?: string): ScanResult[] {
   return files.map((f) => scanFile(f, rulesDir));
 }
 
+/**
+ * Scan a file or whole directory in ONE Semgrep run (+ per-file secret
+ * detection). Findings carry absolute file paths. This is the fast path for
+ * repo-wide collection — scanFile() per file would spawn Semgrep per file.
+ */
+export function scanTarget(target: string, rulesDir: string = defaultRulesDir()): Finding[] {
+  const resolved = path.resolve(target);
+  return dedupeFindings([...runSemgrep(resolved, rulesDir), ...detectSecrets(resolved)]);
+}
+
 // ─── Semgrep runner ───────────────────────────────────────────────────────────
 
 // Semgrep's own excludes for directory targets — mirrors IGNORE_PATTERNS so

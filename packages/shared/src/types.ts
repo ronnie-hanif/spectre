@@ -132,3 +132,33 @@ export interface SpectreSession {
   provider?: ProviderName | string
   permissionPreset?: PermissionPreset
 }
+
+// ─── Haunt (agentic security audit, v0.3) ────────────────────────────────────
+
+export type HauntCandidateSource = 'scanner-finding' | 'sink-pattern'
+
+export interface HauntCandidate {
+  id: string
+  file: string            // path relative to project root
+  line: number
+  source: HauntCandidateSource
+  /** Scanner rule id (source=scanner-finding) or sink category (source=sink-pattern). */
+  trigger: string
+  severity: Severity      // scanner severity, or 'info' for sink patterns
+  title: string
+  /** Redacted content window around the location — safe to send to a provider. */
+  window: string
+  status: 'queued' | 'investigating' | 'revalidating' | 'done' | 'error'
+}
+
+export interface HauntRun {
+  hauntId: string
+  projectDir: string
+  startedAt: string
+  dryRun: boolean
+  caps: { maxCostUsd: number; maxCandidates: number; maxDurationMinutes: number; concurrency: number }
+  candidateCount: number
+  truncated: boolean
+  bySeverity: Record<Severity, number>
+  bySource: Record<HauntCandidateSource, number>
+}
