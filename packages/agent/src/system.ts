@@ -1,5 +1,5 @@
 import type { HarnessState } from "./harness/state";
-import { describeHarness, getSkill, formatSkillForPrompt } from "./harness";
+import { describeHarness, getSkill, formatSkillForPrompt, formatSkillsCatalog } from "./harness";
 import { formatSecurityDefaultsBlock } from "@spectre-agent/shared";
 import { formatProjectInstructions } from "./harness/project-instructions";
 
@@ -12,7 +12,7 @@ export function buildSystemPrompt(
   harness?: HarnessState
 ): string {
   const skillName = harness?.activeSkill ?? "spectre-orchestrator";
-  const skill = getSkill(skillName) ?? getSkill("spectre-orchestrator");
+  const skill = getSkill(skillName, projectDir) ?? getSkill("spectre-orchestrator", projectDir);
   const skillBlock = skill ? formatSkillForPrompt(skill) : "";
 
   const phaseBlock = harness
@@ -42,5 +42,6 @@ Working rules:
 
 ${phaseBlock}
 ${formatProjectInstructions(projectDir)}
+${formatSkillsCatalog(projectDir)}
 ${skillBlock}`;
 }

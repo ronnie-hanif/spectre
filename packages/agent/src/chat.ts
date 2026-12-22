@@ -38,7 +38,9 @@ import {
   enforceDoneClaim,
   formatVerifyForPrompt,
   formatWorkingStateDelta,
+  getSkill,
   listRuns,
+  loadSkills,
   normalizeScopeGlob,
   planVerification,
   refreshBranchPolicy,
@@ -555,6 +557,32 @@ async function handleSlash(
     case "h":
       printHelp();
       return;
+    case "skills": {
+      const all = loadSkills(ctx.projectDir);
+      printSection("Skills", [
+        ["active", ctx.harness.activeSkill ?? "none"],
+        ...all.map((sk): [string, string] => [
+          sk.name,
+          `${sk.source}${sk.userInvocable ? " · /skill" : ""} — ${sk.description || "no description"}`,
+        ]),
+        ["tip", "/skill <name> activates · shared skills live in .agents/skills"],
+      ]);
+      return;
+    }
+    case "skill": {
+      if (!arg) {
+        printWarn("Usage: /skill <name>  (see /skills)");
+        return;
+      }
+      const sk = getSkill(arg, ctx.projectDir);
+      if (!sk) {
+        printWarn(`Unknown skill '${arg}'. See /skills.`);
+        return;
+      }
+      ctx.harness.activeSkill = sk.name;
+      printPhase(`skill → ${sk.name} (${sk.source})`);
+      return;
+    }
     case "cost": {
       const c = ctx.cost;
       printSection("Session cost", [

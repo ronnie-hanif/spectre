@@ -185,6 +185,8 @@ export function printHelp(): void {
   console.log(cmd("/finish", "changed-file verify — Done needs PASS"));
   console.log(cmd("/finish --full", "exhaustive verify (whole project scan)"));
   console.log(cmd("/harness", "show phase / workflow / policy"));
+  console.log(cmd("/skills", "list built-in + shared .agents/skills"));
+  console.log(cmd("/skill <name>", "activate a skill for this session"));
   console.log(cmd("/chat", "freeform mode (skip phase gates)"));
   console.log();
   console.log(`  ${statusDot("idle")} ${chalk.bold("Audit / scope")}`);
