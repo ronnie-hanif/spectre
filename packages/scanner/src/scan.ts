@@ -181,9 +181,10 @@ function semgrepBin(): string {
  * Run Semgrep. Fail-closed on spawn failure, empty stdout, or JSON parse failure.
  * Clean scans still return a JSON document (possibly `"results":[]`).
  */
-export function runSemgrep(target: string, rulesDir: string): Finding[] {
-  if (!fs.existsSync(target)) return [];
-  const isDir = fs.statSync(target).isDirectory();
+export function runSemgrep(target: string | string[], rulesDir: string): Finding[] {
+  const targets = (Array.isArray(target) ? target : [target]).filter((t) => fs.existsSync(t));
+  if (targets.length === 0) return [];
+  const isDir = targets.length === 1 && fs.statSync(targets[0]).isDirectory();
 
   const args = ["--config", rulesDir, "--json", "--quiet"];
   if (isDir) {
@@ -193,12 +194,12 @@ export function runSemgrep(target: string, rulesDir: string): Finding[] {
   } else {
     args.push("--no-git-ignore");
   }
-  args.push(target);
+  args.push(...targets);
 
   const bin = semgrepBin();
   const result = spawnSync(bin, args, {
     encoding: "utf-8",
-    timeout: isDir ? 120_000 : 30_000,
+    timeout: isDir || targets.length > 1 ? 120_000 : 30_000,
     maxBuffer: 64 * 1024 * 1024,
   });
 
@@ -226,7 +227,7 @@ export function runSemgrep(target: string, rulesDir: string): Finding[] {
     id: crypto.randomBytes(4).toString("hex"),
     // Trust semgrep's own path over the scan target — they diverge when the
     // target is a directory.
-    file: r.path ? path.resolve(r.path) : target,
+    file: r.path ? path.resolve(r.path) : targets[0],
     line: r.start?.line ?? 0,
     column: r.start?.col ?? 0,
     rule: normalizeCheckId(r.check_id),
@@ -234,10 +235,24 @@ export function runSemgrep(target: string, rulesDir: string): Finding[] {
     title: r.extra?.message?.trim() ?? r.check_id,
     description: buildDescription(r),
     fix: r.extra?.metadata?.fix ?? "Review and remediate manually",
-    fixPrompt: buildFixPrompt(r, r.path ?? target),
+    fixPrompt: buildFixPrompt(r, r.path ?? targets[0]),
     cwe: r.extra?.metadata?.cwe,
     owasp: r.extra?.metadata?.owasp,
   }));
+}
+
+/**
+ * Scan many files in ONE Semgrep run (+ per-file secret detection).
+ * Findings carry absolute file paths. Batch counterpart to scanFiles() —
+ * verify uses this so a full check doesn't spawn Semgrep per file.
+ */
+export function scanMany(files: string[], rulesDir: string = defaultRulesDir()): Finding[] {
+  const existing = files.map((f) => path.resolve(f)).filter((f) => fs.existsSync(f));
+  if (existing.length === 0) return [];
+  return dedupeFindings([
+    ...runSemgrep(existing, rulesDir),
+    ...existing.flatMap((f) => detectSecrets(f)),
+  ]);
 }
 
 /** Secret detection: per-file walk (dirs) so ignore patterns apply. */

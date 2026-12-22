@@ -1,7 +1,7 @@
 import { spawnSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { defaultRulesDir, collectScannableFiles, scanFiles } from "@spectre-agent/scanner";
+import { defaultRulesDir, collectScannableFiles, scanTarget } from "@spectre-agent/scanner";
 import { SpectreRulesLoader } from "@spectre-agent/rules";
 
 export interface VerifyEvidence {
@@ -69,8 +69,8 @@ function runScanEvidence(projectDir: string, target?: string): VerifyEvidence["s
       summary: "scan: no scannable files",
     };
   }
-  const results = scanFiles(files, defaultRulesDir());
-  const raw = results.flatMap((r) => r.findings);
+  // One Semgrep run over the whole target (scanTarget) — not one per file.
+  const raw = scanTarget(root, defaultRulesDir());
   const loader = new SpectreRulesLoader(projectDir);
   loader.load();
   const { active } = loader.applyToFindings(raw);

@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { runTypecheckEvidence, runVerify, type VerifyEvidence } from "./verify";
-import { defaultRulesDir, scanFiles } from "@spectre-agent/scanner";
+import { defaultRulesDir, scanMany } from "@spectre-agent/scanner";
 import { SpectreRulesLoader } from "@spectre-agent/rules";
 
 export interface VerifyPlan {
@@ -81,8 +81,8 @@ export function runPlannedVerify(
       summary: "scan: no scannable changed files",
     };
   } else {
-    const results = scanFiles(existing, defaultRulesDir());
-    const raw = results.flatMap((r) => r.findings);
+    // One Semgrep run for all changed files (scanMany).
+    const raw = scanMany(existing, defaultRulesDir());
     const loader = new SpectreRulesLoader(projectDir);
     loader.load();
     const { active } = loader.applyToFindings(raw);
