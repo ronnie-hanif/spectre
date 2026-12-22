@@ -31,5 +31,5 @@ export type {
   BashRiskLabel,
   CompressResult,
 } from "./harness";
-export { runHauntDryRun, newHauntId, hauntDir } from "./haunt";
-export type { HauntOptions, HauntDryRunResult } from "./haunt";
+export { runHauntDryRun, runHaunt, newHauntId, hauntDir, loadHauntRun, findLatestUnfinishedRun } from "./haunt";
+export type { HauntOptions, HauntDryRunResult, HauntRunOptions, HauntRunResult, HauntProgressEvent } from "./haunt";

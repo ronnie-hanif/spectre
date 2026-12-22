@@ -161,4 +161,42 @@ export interface HauntRun {
   truncated: boolean
   bySeverity: Record<Severity, number>
   bySource: Record<HauntCandidateSource, number>
+  /** Investigation fields (M2+). Absent on dry runs. */
+  model?: string
+  provider?: string
+  status?: 'running' | 'completed' | 'capped'
+  finishedAt?: string
+  spendUsd?: number
+  verdictCounts?: { confirmed: number; dismissed: number; needsHuman: number; error: number }
+}
+
+/** Why an investigator dismissed a candidate (HAUNT.md §7.2). */
+export type DismissalReason =
+  | 'input-validated'
+  | 'not-reachable'
+  | 'framework-protected'
+  | 'test-only'
+  | 'false-pattern'
+  | 'other'
+
+/**
+ * Structured investigator verdict (HAUNT.md §7.2). The harness validates
+ * every verdict against this shape; malformed verdicts are retried once,
+ * then the candidate is marked `error`.
+ */
+export interface Verdict {
+  candidateId: string
+  outcome: 'confirmed' | 'dismissed' | 'needs-human'
+  /** Required when outcome=confirmed. */
+  severity?: Severity
+  category?: string
+  dataFlow?: { source: string; sink: string; path: string[] }
+  /** Required when outcome=dismissed. */
+  dismissalReason?: DismissalReason
+  dismissalNote?: string
+  explanation: string
+  suggestedFix?: string
+  /** Model + spend that produced this verdict (orchestrator-stamped). */
+  model?: string
+  costUsd?: number
 }

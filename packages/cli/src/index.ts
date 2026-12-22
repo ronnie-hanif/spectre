@@ -88,18 +88,26 @@ program
 
 program
   .command("haunt [path]")
-  .description("Agentic security audit (HAUNT.md). M1: --dry-run builds the candidate queue")
+  .description("Agentic security audit (HAUNT.md): read-only investigators, capped spend")
   .option("--dry-run", "List candidates and persist run state; make no model calls", false)
   .option("--max-candidates <n>", "Cap the candidate queue (default 200)")
-  .option("--max-cost-usd <n>", "Hard spend cap for investigation (default 10; M2)")
-  .action(async (target = ".", opts: { dryRun: boolean; maxCandidates?: string; maxCostUsd?: string }) => {
+  .option("--max-cost-usd <n>", "Hard spend cap for investigation (default 10)")
+  .option("--max-duration <m>", "Hard duration cap in minutes (default 30)")
+  .option("--concurrency <n>", "Parallel investigators (default 3)")
+  .option("--model <id>", "Model for investigators (default: connected provider's default)")
+  .option("--resume", "Continue the latest unfinished run (never re-bills completed candidates)")
+  .action(async (target = ".", opts: { dryRun: boolean; maxCandidates?: string; maxCostUsd?: string; maxDuration?: string; concurrency?: string; model?: string; resume?: boolean }) => {
     if (!ensureSemgrep()) process.exit(2);
     try {
-      const { runHaunt } = await import("./haunt");
-      const code = await runHaunt(target, {
+      const { runHauntCommand } = await import("./haunt");
+      const code = await runHauntCommand(target, {
         dryRun: opts.dryRun,
         maxCandidates: opts.maxCandidates ? parseInt(opts.maxCandidates, 10) : undefined,
         maxCostUsd: opts.maxCostUsd ? parseFloat(opts.maxCostUsd) : undefined,
+        maxDurationMinutes: opts.maxDuration ? parseFloat(opts.maxDuration) : undefined,
+        concurrency: opts.concurrency ? parseInt(opts.concurrency, 10) : undefined,
+        model: opts.model,
+        resume: opts.resume,
       });
       process.exit(code);
     } catch (err: any) {
