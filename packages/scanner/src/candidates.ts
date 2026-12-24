@@ -25,6 +25,20 @@ export const SINK_PATTERNS: Array<{ category: string; title: string; pattern: Re
   { category: "outbound-url", title: "Outbound request to a variable URL (SSRF surface)", pattern: /\b(fetch|axios\.(get|post|put|delete)|got|request)\s*\(\s*[a-zA-Z_$][\w.]*\s*[,)]/ },
 ];
 
+/** Test/fixture paths rank after production code in the Haunt queue. */
+export function isTestPath(file: string): boolean {
+  const f = file.replace(/\\/g, "/");
+  return (
+    /(^|\/)__tests__(\/|$)/.test(f) ||
+    /(^|\/)fixtures?(\/|$)/.test(f) ||
+    /\.(test|spec)\.[tj]sx?$/.test(f) ||
+    /(^|\/)tests?\//.test(f)
+  );
+}
+function testRank(file: string): number {
+  return isTestPath(file) ? 1 : 0;
+}
+
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
 const WINDOW_RADIUS = 5;
 
@@ -52,6 +66,8 @@ export interface CollectCandidatesOptions {
   rulesDir?: string;
   /** Set false to skip the Semgrep-backed scan (sink patterns only). Used by tests. */
   includeFindings?: boolean;
+  /** Restrict to these project-relative files (Haunt --diff mode). */
+  onlyFiles?: string[];
 }
 
 export interface CollectCandidatesResult {
@@ -66,7 +82,13 @@ export function collectCandidates(
 ): CollectCandidatesResult {
   const root = path.resolve(target);
   const max = opts.maxCandidates ?? 200;
-  const files = collectScannableFiles(root);
+  let files = collectScannableFiles(root);
+  if (opts.onlyFiles) {
+    const wanted = new Set(opts.onlyFiles.map((f) => f.replace(/\\/g, "/")));
+    files = files.filter((abs) =>
+      wanted.has((path.relative(root, abs) || path.basename(abs)).replace(/\\/g, "/"))
+    );
+  }
   const byKey = new Map<string, HauntCandidate>();
 
   const add = (c: HauntCandidate) => {
@@ -130,6 +152,10 @@ export function collectCandidates(
   const sorted = [...byKey.values()].sort(
     (a, b) =>
       SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+      // Production code before test files within a severity: the dogfood
+      // run (Dec 23, 2026) spent its whole first page of budget dismissing
+      // test fixtures while real code waited behind the candidate cap.
+      testRank(a.file) - testRank(b.file) ||
       a.file.localeCompare(b.file) ||
       a.line - b.line
   );

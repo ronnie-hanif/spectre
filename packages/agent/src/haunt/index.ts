@@ -16,6 +16,10 @@ export interface HauntOptions {
   concurrency?: number;
   /** Test hook: skip the Semgrep-backed scan (sink patterns only). */
   includeFindings?: boolean;
+  /** Restrict candidates to these project-relative files (--diff mode). */
+  onlyFiles?: string[];
+  /** The git ref --diff compared against (recorded on the run). */
+  diffRef?: string;
 }
 
 export function newHauntId(now = new Date()): string {
@@ -56,6 +60,7 @@ export function runHauntDryRun(projectDir: string, opts: HauntOptions = {}): Hau
   const { candidates, truncated, filesScanned } = collectCandidates(projectDir, {
     maxCandidates: caps.maxCandidates,
     includeFindings: opts.includeFindings,
+    onlyFiles: opts.onlyFiles,
   });
 
   const bySeverity: Record<Severity, number> = { critical: 0, warning: 0, info: 0 };
@@ -70,6 +75,7 @@ export function runHauntDryRun(projectDir: string, opts: HauntOptions = {}): Hau
     projectDir: path.resolve(projectDir),
     startedAt: new Date().toISOString(),
     dryRun: true,
+    diffRef: opts.diffRef,
     caps,
     candidateCount: candidates.length,
     truncated,
@@ -226,6 +232,7 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
   } else {
     const caps = capsOf(opts);
     const { candidates: found, truncated, filesScanned } = collectCandidates(root, {
+      onlyFiles: opts.onlyFiles,
       maxCandidates: caps.maxCandidates,
       includeFindings: opts.includeFindings,
     });
@@ -241,6 +248,7 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
       projectDir: root,
       startedAt: new Date().toISOString(),
       dryRun: false,
+      diffRef: opts.diffRef,
       caps,
       candidateCount: found.length,
       truncated,
@@ -426,3 +434,29 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
 
   return { run, dir, verdicts, revalidations, report, errors, spendUsd: spend, capped, capReason };
 }
+
+/** Latest finished report on disk for a project (for --fix-prompts). */
+export function loadLatestReport(
+  projectDir: string
+): { report: HauntReport; dir: string } | null {
+  const base = path.join(path.resolve(projectDir), ".spectre", "haunts");
+  let ids: string[];
+  try {
+    ids = fs.readdirSync(base);
+  } catch {
+    return null;
+  }
+  let best: { report: HauntReport; dir: string } | null = null;
+  for (const id of ids) {
+    const dir = path.join(base, id);
+    try {
+      const report = JSON.parse(fs.readFileSync(path.join(dir, "findings.json"), "utf8")) as HauntReport;
+      if (!best || report.generatedAt > best.report.generatedAt) best = { report, dir };
+    } catch {
+      continue;
+    }
+  }
+  return best;
+}
+
+export { buildFixPrompts, writeFixPrompts } from "./fix-prompts";

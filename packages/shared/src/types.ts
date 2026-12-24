@@ -19,7 +19,7 @@ export type PermissionEffect = 'allow' | 'ask' | 'deny'
 
 export type PermissionPreset = 'cautious' | 'balanced' | 'autopilot'
 
-export type ToolName = 'read' | 'write' | 'edit' | 'bash' | 'grep' | 'glob' | 'scan' | 'retrieve'
+export type ToolName = 'read' | 'write' | 'edit' | 'bash' | 'grep' | 'glob' | 'scan' | 'retrieve' | 'haunt'
 
 // ─── Chat / tool-calling (agent runtime) ─────────────────────────────────────
 
@@ -156,6 +156,8 @@ export interface HauntRun {
   projectDir: string
   startedAt: string
   dryRun: boolean
+  /** Set when the run was scoped with --diff: the git ref compared against. */
+  diffRef?: string
   caps: { maxCostUsd: number; maxCandidates: number; maxDurationMinutes: number; concurrency: number }
   candidateCount: number
   truncated: boolean

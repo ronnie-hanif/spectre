@@ -22,6 +22,7 @@ export const PRESET_RULES: Record<PermissionPreset, PermissionRules> = {
     write: "ask",
     edit: "ask",
     bash: "ask",
+    haunt: "ask",
   },
   balanced: {
     read: "allow",
@@ -32,6 +33,7 @@ export const PRESET_RULES: Record<PermissionPreset, PermissionRules> = {
     write: "ask",
     edit: "ask",
     bash: "ask",
+    haunt: "ask",
   },
   autopilot: {
     read: "allow",
@@ -42,6 +44,7 @@ export const PRESET_RULES: Record<PermissionPreset, PermissionRules> = {
     write: "allow",
     edit: "allow",
     bash: "allow",
+    haunt: "allow",
   },
 };
 

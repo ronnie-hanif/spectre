@@ -78,6 +78,26 @@ export function buildReport(args: {
   };
 }
 
+/**
+ * Human-readable one-liner for a provider/investigator error. Raw provider
+ * payloads (huge JSON blobs, embedded failed generations) made the dogfood
+ * report unreadable for the non-expert reader it exists for — findings.json
+ * keeps the full text for auditing; report.md gets this summary.
+ */
+export function summarizeError(error: string): string {
+  let text = error.replace(/\s+/g, " ").trim();
+  const status = text.match(/^(\S+ (?:\d{3}):)/)?.[1] ?? text.match(/^(\d{3})\b/)?.[1];
+  const code = text.match(/"code"\s*:\s*"([a-z_]+)"/)?.[1];
+  const msg = text.match(/"message"\s*:\s*"([^"]{10,300})"/)?.[1];
+  if (msg) {
+    text = `${status ? status + " " : ""}${msg}${code ? ` (${code})` : ""}`;
+  } else {
+    const brace = text.indexOf("{");
+    if (brace > 0) text = text.slice(0, brace).trim();
+  }
+  return text.length > 280 ? text.slice(0, 277) + "…" : text;
+}
+
 const LIGHT_LABEL: Record<TrafficLight, string> = {
   safe: "🟢 Safe to share",
   "fix-first": "🟡 Fix before sharing",
@@ -157,7 +177,7 @@ export function renderReportMarkdown(report: HauntReport, run: HauntRun): string
     for (const e of report.errors) {
       out.push(`### error — ${e.candidateId}`);
       out.push("");
-      out.push(`Investigation failed: ${e.error}`);
+      out.push(`Investigation failed: ${summarizeError(e.error)}`);
       out.push("");
     }
   }

@@ -112,6 +112,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.0.0
         version: 1.30.0(zod@4.1.8)
+      '@spectre-agent/agent':
+        specifier: workspace:*
+        version: link:../agent
       '@spectre-agent/deploy-gate':
         specifier: workspace:*
         version: link:../deploy-gate

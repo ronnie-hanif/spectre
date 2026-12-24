@@ -20,6 +20,9 @@ const MAX_BASH_OUT = 80_000;
 
 export interface ToolContext {
   projectDir: string;
+  /** Session provider/model (chat passes these so the haunt tool runs on the session's model). */
+  provider?: import("@spectre-agent/shared").ProviderId;
+  model?: string;
   harness?: HarnessState;
   workingState?: AgentWorkingState;
   perf?: HarnessPerfMetrics;
@@ -124,6 +127,13 @@ export function runTool(
   args: Record<string, unknown>,
   ctx: ToolContext
 ): ToolResult {
+  if (name === "haunt") {
+    return {
+      ok: false,
+      output:
+        "The haunt tool is asynchronous — it must be invoked via runToolAsync (the chat loop does this).",
+    };
+  }
   switch (name) {
     case "read":
       return toolRead(String(args.path ?? ""), ctx);
@@ -581,4 +591,66 @@ function globToRegExp(glob: string): RegExp {
     .replace(/\?/g, "[^/]")
     .replace(/{{GLOBSTAR}}/g, ".*");
   return new RegExp(`^${escaped}$`);
+}
+
+// ─── Haunt tool (async) ──────────────────────────────────────────────────────
+// runTool is synchronous for the classic tools; Haunt is a long-running
+// async pipeline, so chat calls runToolAsync, which delegates everything
+// except `haunt` to runTool unchanged.
+
+export async function runToolAsync(
+  name: ToolName,
+  args: Record<string, unknown>,
+  ctx: ToolContext
+): Promise<ToolResult> {
+  if (name !== "haunt") return runTool(name, args, ctx);
+  const { runHaunt, runHauntDryRun } = await import("../haunt");
+  try {
+    if (args.dry_run === true) {
+      const { run, candidates, dir } = runHauntDryRun(ctx.projectDir, {
+        maxCostUsd: typeof args.max_cost_usd === "number" ? args.max_cost_usd : undefined,
+        maxCandidates: typeof args.max_candidates === "number" ? args.max_candidates : undefined,
+      });
+      const top = candidates
+        .slice(0, 10)
+        .map((c) => `- [${c.severity}] ${c.file}:${c.line} — ${c.title}`)
+        .join("\n");
+      return {
+        ok: true,
+        output:
+          `Haunt dry run ${run.hauntId}: ${run.candidateCount} candidates queued, no model calls made.\n` +
+          top +
+          `\nState: ${dir}`,
+      };
+    }
+    const result = await runHaunt(ctx.projectDir, {
+      maxCostUsd: typeof args.max_cost_usd === "number" ? args.max_cost_usd : undefined,
+      maxCandidates: typeof args.max_candidates === "number" ? args.max_candidates : undefined,
+      provider: ctx.provider,
+      model: ctx.model,
+    });
+    const r = result.report;
+    const light =
+      r.trafficLight === "safe"
+        ? "Safe to share"
+        : r.trafficLight === "serious"
+          ? "Serious problems"
+          : "Fix before sharing";
+    const topConfirmed = r.confirmed
+      .slice(0, 5)
+      .map((f) => `- [${f.verdict.severity}] ${f.candidate.file}:${f.candidate.line} — ${f.verdict.category}: ${f.verdict.explanation}`)
+      .join("\n");
+    return {
+      ok: true,
+      output:
+        `Haunt ${result.run.hauntId} finished: ${light}. ` +
+        `Confirmed ${r.confirmed.length} · unverified ${r.unverified.length} · needs-human ${r.needsHuman.length} · ` +
+        `refuted ${r.refuted.length} · dismissed ${r.dismissed.length} · errors ${r.errors.length}. ` +
+        `Spend $${result.spendUsd.toFixed(4)}${result.capped ? " (run was capped — partial results)" : ""}.\n` +
+        (topConfirmed ? `Top confirmed findings:\n${topConfirmed}\n` : "") +
+        `Full report: ${result.dir}/report.md`,
+    };
+  } catch (err: any) {
+    return { ok: false, output: `Haunt failed: ${err?.message ?? String(err)}` };
+  }
 }

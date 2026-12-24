@@ -96,7 +96,9 @@ program
   .option("--concurrency <n>", "Parallel investigators (default 3)")
   .option("--model <id>", "Model for investigators (default: connected provider's default)")
   .option("--resume", "Continue the latest unfinished run (never re-bills completed candidates)")
-  .action(async (target = ".", opts: { dryRun: boolean; maxCandidates?: string; maxCostUsd?: string; maxDuration?: string; concurrency?: string; model?: string; resume?: boolean }) => {
+  .option("--diff [ref]", "Only audit files changed vs a git ref (default: main)")
+  .option("--fix-prompts", "Export fix prompts for the latest run (with --resume: finish it first)")
+  .action(async (target = ".", opts: { dryRun: boolean; maxCandidates?: string; maxCostUsd?: string; maxDuration?: string; concurrency?: string; model?: string; resume?: boolean; diff?: string | true; fixPrompts?: boolean }) => {
     if (!ensureSemgrep()) process.exit(2);
     try {
       const { runHauntCommand } = await import("./haunt");
@@ -111,6 +113,8 @@ program
         // `spectre haunt --model X` is silently ignored (dogfood, Dec 23).
         model: opts.model ?? program.opts().model,
         resume: opts.resume,
+        diff: opts.diff,
+        fixPrompts: opts.fixPrompts,
       });
       process.exit(code);
     } catch (err: any) {

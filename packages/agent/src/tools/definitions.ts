@@ -92,6 +92,20 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     },
   },
   {
+    name: "haunt",
+    description:
+      "Run a Haunt security audit of this project (HAUNT.md): deterministic candidate scan, read-only investigator agents, fresh-context revalidation, and a plain-language traffic-light report. Haunt never modifies code. Use when the user asks to audit, haunt, or security-check the project. Long-running; spend is hard-capped.",
+    parameters: {
+      type: "object",
+      properties: {
+        max_cost_usd: { type: "number", description: "Hard spend cap in USD (default 10)" },
+        max_candidates: { type: "number", description: "Cap the candidate queue (default 200)" },
+        dry_run: { type: "boolean", description: "Only list candidates; make no model calls (default false)" },
+      },
+      required: [],
+    },
+  },
+  {
     name: "retrieve",
     description:
       "Retrieve a full tool output that was CCR-compressed. Pass the cache_id from a compressed tool result footer. " +

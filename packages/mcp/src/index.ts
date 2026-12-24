@@ -36,6 +36,7 @@ import * as fs from "fs";
 import { scanFile, defaultRulesDir } from "@spectre-agent/scanner";
 import { SpectreRulesLoader } from "@spectre-agent/rules";
 import { runDeployGate } from "@spectre-agent/deploy-gate";
+import { runHaunt, runHauntDryRun } from "@spectre-agent/agent";
 
 const projectDir = process.cwd();
 
@@ -78,6 +79,21 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
       },
     },
     {
+      name: "haunt",
+      description:
+        "Run a Haunt security audit (HAUNT.md): deterministic candidate scan, read-only investigator agents, fresh-context revalidation, plain-language traffic-light report. Haunt never modifies code. Caps are REQUIRED arguments — an uncapped run cannot be started through MCP.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          max_cost_usd: { type: "number", description: "Hard spend cap in USD (required)" },
+          max_candidates: { type: "number", description: "Cap the candidate queue (default 200)" },
+          max_duration_minutes: { type: "number", description: "Hard duration cap in minutes (default 30)" },
+          dry_run: { type: "boolean", description: "Only list candidates; make no model calls" },
+        },
+        required: ["max_cost_usd"],
+      },
+    },
+    {
       name: "spectre_rules",
       description:
         "Read the project's .spectrerules security policy. Shows required/banned packages, " +
@@ -97,6 +113,49 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
   switch (name) {
+    case "haunt": {
+      const maxCostUsd = typeof args?.max_cost_usd === "number" ? args.max_cost_usd : undefined;
+      if (maxCostUsd === undefined) {
+        return {
+          content: [{ type: "text", text: "haunt requires max_cost_usd — uncapped runs are not allowed via MCP." }],
+          isError: true,
+        };
+      }
+      try {
+        if (args?.dry_run === true) {
+          const { run, dir } = runHauntDryRun(projectDir, {
+            maxCostUsd,
+            maxCandidates: typeof args?.max_candidates === "number" ? args.max_candidates : undefined,
+          });
+          return {
+            content: [{
+              type: "text",
+              text: `Haunt dry run ${run.hauntId}: ${run.candidateCount} candidates queued, no model calls made. State: ${dir}`,
+            }],
+          };
+        }
+        const result = await runHaunt(projectDir, {
+          maxCostUsd,
+          maxCandidates: typeof args?.max_candidates === "number" ? args.max_candidates : undefined,
+          maxDurationMinutes: typeof args?.max_duration_minutes === "number" ? args.max_duration_minutes : undefined,
+        });
+        const r = result.report;
+        return {
+          content: [{
+            type: "text",
+            text:
+              `Haunt ${result.run.hauntId}: ${r.trafficLight} — confirmed ${r.confirmed.length}, unverified ${r.unverified.length}, ` +
+              `needs-human ${r.needsHuman.length}, refuted ${r.refuted.length}, dismissed ${r.dismissed.length}, errors ${r.errors.length}. ` +
+              `Spend $${result.spendUsd.toFixed(4)}${result.capped ? " (capped — partial)" : ""}. Report: ${result.dir}/report.md`,
+          }],
+        };
+      } catch (err: any) {
+        return {
+          content: [{ type: "text", text: `Haunt failed: ${err?.message ?? String(err)}` }],
+          isError: true,
+        };
+      }
+    }
     case "spectre_scan": {
       const filePath = path.join(projectDir, args?.file as string);
 

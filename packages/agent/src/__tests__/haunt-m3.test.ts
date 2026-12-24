@@ -164,7 +164,7 @@ describe("runHaunt robustness (dogfood regression, Dec 23 2026)", () => {
     const throwing: CompleteFn = async (req) => {
       const firstUser = req.messages.find((m) => m.role === "user")?.content ?? "";
       if (firstUser.includes("innerhtml-sink")) throw new Error("openai-compatible 429: rate limit");
-      return completer("all-dismissed")(req);
+      return completer("all-dismissed")(req, {});
     };
     const res = await runHaunt(dir, { ...baseOpts, completeFn: throwing });
     expect(res.run.status).toBe("completed");

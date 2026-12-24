@@ -1,5 +1,6 @@
 import * as path from "path";
-import { runHauntDryRun, runHaunt } from "@spectre-agent/agent";
+import { execFileSync } from "child_process";
+import { runHauntDryRun, runHaunt, loadLatestReport, writeFixPrompts } from "@spectre-agent/agent";
 
 // ─── spectre haunt (HAUNT.md) ────────────────────────────────────────────────
 // M1: --dry-run builds the candidate queue with zero model calls.
@@ -11,6 +12,10 @@ import { runHauntDryRun, runHaunt } from "@spectre-agent/agent";
 
 export interface HauntCommandOptions {
   dryRun?: boolean;
+  /** --diff [ref]: restrict candidates to files changed vs the ref (default "main"). */
+  diff?: string | true;
+  /** --fix-prompts: export fix prompts (latest run; with --resume, finish it first). */
+  fixPrompts?: boolean;
   maxCandidates?: number;
   maxCostUsd?: number;
   maxDurationMinutes?: number;
@@ -22,10 +27,43 @@ export interface HauntCommandOptions {
 export async function runHauntCommand(target: string, opts: HauntCommandOptions): Promise<number> {
   const projectDir = path.resolve(target);
 
+  // --fix-prompts on its own: export from the latest report, no model calls.
+  if (opts.fixPrompts && !opts.resume && !opts.dryRun) {
+    const latest = loadLatestReport(projectDir);
+    if (!latest) {
+      console.error("  No Haunt report found — run `spectre haunt` first, then --fix-prompts.");
+      return 2;
+    }
+    const file = writeFixPrompts(latest.dir, latest.report);
+    const n = latest.report.confirmed.length + latest.report.unverified.length;
+    console.log(`  Fix prompts: ${n} finding(s) → ${path.relative(process.cwd(), file)}`);
+    return 0;
+  }
+
+  // --diff: candidate scope = files changed vs the ref (+ untracked files).
+  let onlyFiles: string[] | undefined;
+  let diffRef: string | undefined;
+  if (opts.diff !== undefined) {
+    diffRef = typeof opts.diff === "string" ? opts.diff : "main";
+    try {
+      const git = (args: string[]) =>
+        execFileSync("git", ["-C", projectDir, ...args], { encoding: "utf8" });
+      const tracked = git(["diff", "--name-only", diffRef]).split("\n");
+      const untracked = git(["ls-files", "--others", "--exclude-standard"]).split("\n");
+      onlyFiles = [...new Set([...tracked, ...untracked].map((x) => x.trim()).filter(Boolean))];
+    } catch {
+      console.error(`  --diff needs a git repository and a valid ref (got '${diffRef}').`);
+      return 2;
+    }
+    console.log(`  --diff vs ${diffRef}: ${onlyFiles.length} changed file(s) in scope`);
+  }
+
   if (opts.dryRun) {
     const { run, candidates, dir, filesScanned } = runHauntDryRun(projectDir, {
       maxCandidates: opts.maxCandidates,
       maxCostUsd: opts.maxCostUsd,
+      onlyFiles,
+      diffRef,
     });
     console.log();
     console.log(`  👻 Haunt dry run — ${run.hauntId}`);
@@ -47,6 +85,8 @@ export async function runHauntCommand(target: string, opts: HauntCommandOptions)
 
   try {
     const result = await runHaunt(projectDir, {
+      onlyFiles,
+      diffRef,
       maxCandidates: opts.maxCandidates,
       maxCostUsd: opts.maxCostUsd,
       maxDurationMinutes: opts.maxDurationMinutes,
@@ -97,6 +137,10 @@ export async function runHauntCommand(target: string, opts: HauntCommandOptions)
       result.report.trafficLight === "serious" ? "🔴 Serious problems" : "🟡 Fix before sharing";
     console.log(`  Verdict: ${light} — confirmed ${result.report.confirmed.length} · unverified ${result.report.unverified.length} · needs-human ${result.report.needsHuman.length} · refuted ${result.report.refuted.length}`);
     console.log(`  Report: ${path.relative(process.cwd(), path.join(result.dir, "report.md"))}`);
+    if (opts.fixPrompts) {
+      const file = writeFixPrompts(result.dir, result.report);
+      console.log(`  Fix prompts: ${path.relative(process.cwd(), file)}`);
+    }
     console.log(`  State: ${path.relative(process.cwd(), result.dir) || result.dir}`);
     console.log();
     return 0;

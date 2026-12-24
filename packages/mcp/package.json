@@ -26,7 +26,8 @@
     "@spectre-agent/scanner": "workspace:*",
     "@spectre-agent/rules": "workspace:*",
     "@spectre-agent/deploy-gate": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.0.0"
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "@spectre-agent/agent": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

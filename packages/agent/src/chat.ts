@@ -20,7 +20,7 @@ import {
 } from "@spectre-agent/providers";
 import { PermissionManager, PRESET_LABELS } from "./permissions";
 import { TOOL_DEFINITIONS } from "./tools/definitions";
-import { runTool } from "./tools";
+import { runToolAsync } from "./tools";
 import { buildSystemPrompt } from "./system";
 import {
   beginAdaptiveWorkflow,
@@ -432,6 +432,8 @@ async function executeToolCall(
     sessionPolicy: SessionPolicy;
     workingState: AgentWorkingState;
     perf: HarnessPerfMetrics;
+    provider: ProviderId;
+    model: string;
   },
   tc: ToolCall
 ): Promise<void> {
@@ -504,7 +506,9 @@ async function executeToolCall(
   }
 
   printToolStart(name, detail);
-  const result = runTool(name, tc.arguments, {
+  const result = await runToolAsync(name, tc.arguments, {
+    provider: ctx.provider,
+    model: ctx.model,
     projectDir: ctx.projectDir,
     harness: ctx.harness,
     workingState: ctx.workingState,

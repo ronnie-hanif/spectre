@@ -1,7 +1,7 @@
 export { runChat } from "./chat";
 export type { ChatOptions } from "./chat";
 export { PermissionManager, PRESET_LABELS, PRESET_RULES } from "./permissions";
-export { gateWrite, runTool } from "./tools";
+export { gateWrite, runTool, runToolAsync } from "./tools";
 export { TOOL_DEFINITIONS } from "./tools/definitions";
 export { buildSystemPrompt } from "./system";
 export { SPECTRE_LOGO, printLogo, printBanner, theme, statusDot, logoFor } from "./ui";
@@ -31,5 +31,6 @@ export type {
   BashRiskLabel,
   CompressResult,
 } from "./harness";
-export { runHauntDryRun, runHaunt, newHauntId, hauntDir, loadHauntRun, findLatestUnfinishedRun } from "./haunt";
+export { runHauntDryRun, runHaunt, newHauntId, hauntDir, loadHauntRun, findLatestUnfinishedRun, loadLatestReport } from "./haunt";
+export { buildFixPrompts, writeFixPrompts } from "./haunt/fix-prompts";
 export type { HauntOptions, HauntDryRunResult, HauntRunOptions, HauntRunResult, HauntProgressEvent } from "./haunt";
