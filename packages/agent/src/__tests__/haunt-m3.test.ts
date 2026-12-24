@@ -158,3 +158,21 @@ describe("runHaunt M3 (revalidation + report)", () => {
     expect(second.revalidations).toHaveLength(2);
   });
 });
+
+describe("runHaunt robustness (dogfood regression, Dec 23 2026)", () => {
+  it("a completer that throws for one candidate errors that candidate only — the run completes", async () => {
+    const throwing: CompleteFn = async (req) => {
+      const firstUser = req.messages.find((m) => m.role === "user")?.content ?? "";
+      if (firstUser.includes("innerhtml-sink")) throw new Error("openai-compatible 429: rate limit");
+      return completer("all-dismissed")(req);
+    };
+    const res = await runHaunt(dir, { ...baseOpts, completeFn: throwing });
+    expect(res.run.status).toBe("completed");
+    expect(Object.keys(res.errors)).toHaveLength(1);
+    expect(Object.values(res.errors)[0]).toContain("investigator crashed");
+    expect(res.verdicts.length).toBeGreaterThanOrEqual(2);
+    expect(res.report.errors).toHaveLength(1);
+    // The errored candidate holds the light — an unchecked candidate is not "safe".
+    expect(res.report.trafficLight).toBe("fix-first");
+  });
+});

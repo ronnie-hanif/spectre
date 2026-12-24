@@ -37,6 +37,35 @@ function providerForModel(model: string, hint?: ProviderId): ProviderId {
 }
 
 /** Unified chat+tools completion across Anthropic / OpenAI / OpenAI-compatible. */
+
+// ─── Retry transient provider failures ──────────────────────────────────────
+// 429 (rate limit) and 5xx are transient: retry with backoff, honoring the
+// provider's Retry-After when present. Dogfooding Haunt on a free-tier
+// gateway died on the first 429 — a long-running agent must pace, not crash.
+// Non-retryable statuses return immediately for the caller's error handling.
+const MAX_ATTEMPTS = 5;
+async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, init);
+      if (res.status !== 429 && res.status < 500) return res;
+      if (attempt === MAX_ATTEMPTS - 1) return res;
+      const retryAfter = Number(res.headers.get("retry-after"));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 60_000)
+        : Math.min(1000 * 2 ** attempt, 30_000) + Math.floor(Math.random() * 250);
+      await res.text().catch(() => ""); // drain before retrying
+      await new Promise((r) => setTimeout(r, delay));
+    } catch (err) {
+      lastErr = err;
+      if (attempt === MAX_ATTEMPTS - 1) throw err;
+      await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** attempt, 30_000)));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("fetch failed after retries");
+}
+
 export async function complete(
   req: CompletionRequest,
   opts: { provider?: ProviderId } = {}
@@ -66,7 +95,7 @@ async function completeAnthropic(
     body.tools = req.tools.map(toAnthropicTool);
   }
 
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
+  const res = await fetchWithRetry("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -133,7 +162,7 @@ async function completeOpenAICompat(
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (auth.apiKey) headers.Authorization = `Bearer ${auth.apiKey}`;
 
-  const res = await fetch(url, {
+  const res = await fetchWithRetry(url, {
     method: "POST",
     headers,
     body: JSON.stringify(body),

@@ -311,12 +311,19 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
       }
       const candidate = pending[idx++];
       if (!candidate) return;
+      // A completer/provider throw (429 after retries, network, auth) is
+      // THIS candidate's error — never a dead run. The queue continues and
+      // the report counts it; resume can retry errored candidates later.
       const result = await investigateCandidate(candidate, {
         projectDir: root,
         model,
         provider,
         complete,
-      });
+      }).catch((err: any) => ({
+        verdict: null,
+        error: `investigator crashed: ${err?.message ?? String(err)}`,
+        costUsd: 0,
+      }));
       spend += result.costUsd;
       if (result.verdict) {
         const stamped = { ...result.verdict, costUsd: result.costUsd };
@@ -373,12 +380,14 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
         if (!verdict) return;
         const candidate = candidateById.get(verdict.candidateId);
         if (!candidate) continue;
-        const { revalidation, costUsd } = await revalidateFinding(candidate, verdict, {
+        const outcome = await revalidateFinding(candidate, verdict, {
           projectDir: root,
           model,
           provider,
           complete,
-        });
+        }).catch(() => null);
+        if (!outcome) continue; // stays unverified in the report — honest, not promoted
+        const { revalidation, costUsd } = outcome;
         spend += costUsd;
         revalidations.push(revalidation);
         fs.appendFileSync(

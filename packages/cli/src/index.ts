@@ -106,7 +106,10 @@ program
         maxCostUsd: opts.maxCostUsd ? parseFloat(opts.maxCostUsd) : undefined,
         maxDurationMinutes: opts.maxDuration ? parseFloat(opts.maxDuration) : undefined,
         concurrency: opts.concurrency ? parseInt(opts.concurrency, 10) : undefined,
-        model: opts.model,
+        // The root program also defines --model (chat's); commander lets the
+        // parent capture it, so fall back to the program-level value or
+        // `spectre haunt --model X` is silently ignored (dogfood, Dec 23).
+        model: opts.model ?? program.opts().model,
         resume: opts.resume,
       });
       process.exit(code);
