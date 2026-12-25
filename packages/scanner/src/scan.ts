@@ -140,8 +140,54 @@ function normalizeCheckId(checkId: string): string {
 }
 
 /** Scan many files, preserving per-file results. */
-export function scanFiles(files: string[], rulesDir?: string): ScanResult[] {
-  return files.map((f) => scanFile(f, rulesDir));
+export function scanFiles(files: string[], rulesDir: string = defaultRulesDir()): ScanResult[] {
+  if (files.length === 0) return [];
+  if (files.length === 1) return [scanFile(files[0], rulesDir)];
+
+  // Batched (lean loop 7): ONE Semgrep run for all file targets instead of
+  // one spawn per file (~3 s of process startup each). Directory inputs keep
+  // the scanFile path (directory scans use the exclude list, not the
+  // per-file flag set). Findings are grouped back per file and deduped
+  // per file, exactly as scanFile does.
+  const start = Date.now();
+  const scannedAt = new Date().toISOString();
+  const results = new Map<string, ScanResult>();
+  const fileTargets: string[] = [];
+  for (const f of files) {
+    const resolved = path.resolve(f);
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) {
+      results.set(resolved, scanFile(resolved, rulesDir));
+    } else {
+      fileTargets.push(resolved);
+    }
+  }
+  if (fileTargets.length > 0) {
+    const byFile = new Map<string, Finding[]>(fileTargets.map((f) => [f, []]));
+    for (const finding of runSemgrep(fileTargets, rulesDir)) {
+      // Semgrep echoes target paths back; realpath both sides so symlinked
+      // prefixes (e.g. /tmp on macOS) still group under the requested file.
+      let key = finding.file;
+      if (!byFile.has(key)) {
+        try { key = fs.realpathSync(finding.file); } catch { /* keep as-is */ }
+        if (!byFile.has(key)) {
+          for (const t of fileTargets) {
+            try { if (fs.realpathSync(t) === key) { key = t; break; } } catch { /* ignore */ }
+          }
+        }
+      }
+      const arr = byFile.get(key);
+      if (arr) arr.push(finding);
+    }
+    for (const file of fileTargets) {
+      results.set(file, {
+        file,
+        scannedAt,
+        durationMs: Date.now() - start,
+        findings: dedupeFindings([...(byFile.get(file) ?? []), ...detectSecrets(file)]),
+      });
+    }
+  }
+  return files.map((f) => results.get(path.resolve(f))!);
 }
 
 /**
