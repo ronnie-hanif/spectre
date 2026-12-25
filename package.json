@@ -10,7 +10,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "pnpm -r exec rm -rf dist && pnpm -r build",
+    "build": "node scripts/clean-dist.mjs && pnpm -r build",
     "dev": "pnpm -r --parallel dev",
     "test": "vitest run",
     "typecheck": "pnpm -r --filter \"./packages/**\" typecheck",
