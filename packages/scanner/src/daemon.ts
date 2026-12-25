@@ -7,6 +7,7 @@ import {
   detectSecretsInContent,
   getStagedFiles,
   scanFile,
+  scanFiles,
   SCANNABLE_EXTENSIONS,
   shouldIgnorePath,
   type SecretFinding,
@@ -88,12 +89,16 @@ export class ScannerDaemon extends EventEmitter {
 
   private async scanWorkspace(): Promise<void> {
     const files = collectScannableFiles(this.workspace);
-    for (let i = 0; i < files.length; i++) {
-      this.scan(files[i]);
-      // Yield every 5 files — semgrep is synchronous, this keeps signals
-      // and watch events flowing on large repos.
-      if (i % 5 === 4) await new Promise((r) => setImmediate(r));
+    // Batched (lean loop 9): one Semgrep run for the whole sweep via
+    // scanFiles instead of one spawn per file (~3 s each — a 150-file repo
+    // took minutes to become useful in watch mode). Results are recorded
+    // and emitted per file, in the same order as the per-file sweep.
+    const results = scanFiles(files, this.rulesPath);
+    for (const result of results) {
+      this.results.set(result.file, result);
+      this.emit("scan", result);
     }
+    this.flushResults();
     this.emit("initial-scan-complete");
   }
 
