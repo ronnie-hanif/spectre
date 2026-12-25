@@ -20,26 +20,40 @@ const FIXTURES = path.join(HERE, "fixtures");
 const normalize = (checkId) =>
   checkId.includes("spectre.") ? checkId.slice(checkId.indexOf("spectre.")) : checkId;
 
-function runSemgrep(file) {
-  if (path.extname(file) === ".sql") return { ids: [], raw: [] };
+// One semgrep run over the whole fixtures tree, results grouped by file.
+// (Was: one spawn per fixture — 29 spawns × ~3 s of Python/semgrep startup
+// each. Same rules, same files, same verdicts; only the batching changed.)
+function runSemgrepAll() {
   // spawnSync (not execFileSync): semgrep exits non-zero on rule errors while
   // still writing the JSON report — we want to inspect that JSON, not throw.
   const proc = spawnSync(
     "semgrep",
-    ["--config", RULES, file, "--quiet", "--json", "--no-git-ignore"],
+    ["--config", RULES, FIXTURES, "--quiet", "--json", "--no-git-ignore"],
     { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 }
   );
   const out = proc.stdout ?? "";
   if (!out.trim()) {
-    throw new Error(`semgrep produced no output for ${path.basename(file)}: ${proc.stderr?.slice(0, 300)}`);
+    throw new Error(`semgrep produced no output for the fixtures tree: ${proc.stderr?.slice(0, 300)}`);
   }
   const parsed = JSON.parse(out);
   if (parsed.errors?.length) {
     const msgs = parsed.errors.map((e) => e.message ?? e.long_msg).join("\n  ");
     throw new Error(`semgrep reported errors (broken rules?):\n  ${msgs}`);
   }
-  const ids = new Set((parsed.results ?? []).map((r) => normalize(r.check_id)));
-  return { ids, raw: parsed.results ?? [] };
+  const byFile = new Map(); // absolute path -> results[]
+  for (const r of parsed.results ?? []) {
+    const key = path.resolve(r.path);
+    if (!byFile.has(key)) byFile.set(key, []);
+    byFile.get(key).push(r);
+  }
+  return byFile;
+}
+
+function resultsFor(byFile, file) {
+  if (path.extname(file) === ".sql") return { ids: new Set(), raw: [] };
+  const raw = byFile.get(path.resolve(file)) ?? [];
+  const ids = new Set(raw.map((r) => normalize(r.check_id)));
+  return { ids, raw };
 }
 
 function expectedOf(file) {
@@ -58,13 +72,14 @@ const cleanFiles = fs.readdirSync(path.join(FIXTURES, "clean"))
 
 const ruleHits = new Map(); // ruleId -> count of fixtures it fired in
 let failures = 0;
+const allResults = runSemgrepAll();
 
 console.log("── Spectre rule eval ──────────────────────────────");
 console.log("RECALL (vulnerable fixtures)");
 for (const file of vulnFiles) {
   const full = path.join(FIXTURES, "vuln", file);
   const expected = expectedOf(full);
-  const { ids } = runSemgrep(full);
+  const { ids } = resultsFor(allResults, full);
   for (const id of ids) ruleHits.set(id, (ruleHits.get(id) ?? 0) + 1);
   const missing = expected.filter((e) => !ids.has(e));
   if (missing.length === 0) {
@@ -78,7 +93,7 @@ for (const file of vulnFiles) {
 console.log("PRECISION (clean corpus)");
 for (const file of cleanFiles) {
   const full = path.join(FIXTURES, "clean", file);
-  const { raw } = runSemgrep(full);
+  const { raw } = resultsFor(allResults, full);
   if (raw.length === 0) {
     console.log(`  ✓ ${file}  →  0 findings`);
   } else {
