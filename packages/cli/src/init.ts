@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import chalk from "chalk";
-import ora from "ora";
+import { taskSpinner } from "./spinner";
 import { SpectreRulesLoader } from "@spectre-agent/rules";
 import { formatSecurityDefaultsBlock } from "@spectre-agent/shared";
 
@@ -143,7 +143,7 @@ export async function runInit(projectDir: string = process.cwd()): Promise<void>
   // ── Run all tasks ────────────────────────────────────────────────────────────
 
   for (const task of tasks) {
-    const spinner = ora(task.label).start();
+    const spinner = taskSpinner(task.label);
     try {
       task.fn();
       spinner.succeed(task.label);
