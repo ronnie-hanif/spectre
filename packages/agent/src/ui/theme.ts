@@ -43,10 +43,3 @@ export function rule(char = "─", pad = 2): string {
   return theme.border(char.repeat(cols));
 }
 
-export function indent(s: string, n = 2): string {
-  const pad = " ".repeat(n);
-  return s
-    .split("\n")
-    .map((line) => (line.length ? pad + line : line))
-    .join("\n");
-}
