@@ -31,6 +31,7 @@
   },
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.js.map"
   ]
 }

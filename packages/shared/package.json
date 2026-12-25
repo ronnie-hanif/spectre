@@ -25,6 +25,7 @@
     "vitest": "^1.6.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.js.map"
   ]
 }

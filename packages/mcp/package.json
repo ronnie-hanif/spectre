@@ -34,6 +34,7 @@
     "typescript": "^5.4.0"
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/**/*.js.map"
   ]
 }
