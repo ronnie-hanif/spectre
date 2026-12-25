@@ -20,7 +20,7 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "ts-node src/index.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile ./.typecheck.tsbuildinfo"
   },
   "dependencies": {
     "@spectre-agent/agent": "workspace:*",
