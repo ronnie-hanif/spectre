@@ -240,7 +240,10 @@ export function runSemgrep(target: string | string[], rulesDir: string): Finding
   } else {
     args.push("--no-git-ignore");
   }
-  args.push(...targets);
+  // "--" ends option parsing: a target filename starting with "--" (a
+  // hostile repo can contain one) must be treated as a path, never as a
+  // semgrep flag (RSI round 1 hardening note).
+  args.push("--", ...targets);
 
   const bin = semgrepBin();
   const result = spawnSync(bin, args, {
