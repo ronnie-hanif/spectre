@@ -176,6 +176,7 @@ async function completeOpenAICompat(
     id: tc.id,
     name: tc.function?.name,
     arguments: safeJsonParse(tc.function?.arguments),
+    ...(tc.extra_content !== undefined ? { extraContent: tc.extra_content } : {}),
   }));
 
   return {
@@ -280,6 +281,7 @@ function toOpenAIMessages(messages: ChatMessage[], system?: string): any[] {
             name: tc.name,
             arguments: JSON.stringify(tc.arguments ?? {}),
           },
+          ...(tc.extraContent !== undefined ? { extra_content: tc.extraContent } : {}),
         }));
       }
       out.push(msg);

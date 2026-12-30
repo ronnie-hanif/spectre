@@ -27,6 +27,14 @@ export interface ToolCall {
   id: string
   name: string
   arguments: Record<string, unknown>
+  /**
+   * Provider-opaque data attached to the tool call that must round-trip
+   * back to the provider on the next turn (e.g. Gemini 3.x requires its
+   * `extra_content.google.thought_signature` echoed in functionCall parts,
+   * and rejects multi-turn tool use without it). Never interpreted by
+   * Spectre; carried verbatim.
+   */
+  extraContent?: unknown
 }
 
 export interface ChatMessage {
