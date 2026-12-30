@@ -16,6 +16,16 @@ const VERSION = "0.4.1";
 
 const program = new Command();
 
+// Positional options: once a subcommand token appears, everything after it
+// belongs to the subcommand. Without this, options the root also defines
+// (--model, --resume <id> for chat) shadow the subcommands' own flags —
+// `spectre haunt --resume` errored with "option '--resume <id>' argument
+// missing", and `spectre haunt --resume --max-cost-usd 20` silently fed
+// "--max-cost-usd" to the root as the resume id and started a FRESH run
+// with default caps (RSI round 1, Dec 29). Root options still parse
+// normally when they appear before any subcommand (or with none).
+program.enablePositionalOptions();
+
 program
   .name("spectre")
   .description(
