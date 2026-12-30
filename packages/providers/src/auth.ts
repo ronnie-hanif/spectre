@@ -8,6 +8,10 @@ export interface StoredAuth {
   provider: ProviderId;
   apiKey?: string;
   baseUrl?: string;
+  /** Extra request headers for gateways that require them (e.g. OpenCode
+   *  Go routes by an `x-opencode-session` header and rejects requests
+   *  without one). Sourced from SPECTRE_EXTRA_HEADERS in env resolution. */
+  extraHeaders?: Record<string, string>;
   label?: string;
   storedAt: string;
 }
@@ -84,6 +88,25 @@ function writeFile(data: AuthFile): void {
   fs.writeFileSync(AUTH_PATH, JSON.stringify(data, null, 2), { mode: 0o600 });
 }
 
+/** Parse SPECTRE_EXTRA_HEADERS (a JSON object of header name → value).
+ *  Malformed input yields no headers rather than failing the request. */
+function parseExtraHeaders(raw: string | undefined): Record<string, string> | undefined {
+  if (!raw?.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return undefined;
+    }
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string" && v) out[k] = v;
+    }
+    return Object.keys(out).length ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Resolve credentials: stored auth first, then environment variables. */
 export function resolveAuth(provider: ProviderId): StoredAuth | null {
   const stored = listAuth().find((c) => c.provider === provider);
@@ -110,6 +133,7 @@ export function resolveAuth(provider: ProviderId): StoredAuth | null {
         provider,
         apiKey,
         baseUrl,
+        extraHeaders: parseExtraHeaders(process.env.SPECTRE_EXTRA_HEADERS),
         label: "env",
         storedAt: "env",
       };

@@ -159,7 +159,10 @@ async function completeOpenAICompat(
     body.tools = req.tools.map(toOpenAITool);
   }
 
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  // Gateway-required extra headers go first so they can never override
+  // the content type or the credential below.
+  const headers: Record<string, string> = { ...(auth.extraHeaders ?? {}) };
+  headers["Content-Type"] = "application/json";
   if (auth.apiKey) headers.Authorization = `Bearer ${auth.apiKey}`;
 
   const res = await fetchWithRetry(url, {
