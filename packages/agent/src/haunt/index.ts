@@ -154,9 +154,18 @@ export function loadHauntRun(projectDir: string, hauntId: string): LoadedRun | n
     const lines = readJsonl<Verdict & { error?: string }>(path.join(dir, "verdicts.jsonl"));
     const verdicts: Verdict[] = [];
     const errors: Record<string, string> = {};
+    const verdicted = new Set<string>();
     for (const l of lines) {
-      if (l.error) errors[l.candidateId] = l.error;
-      else verdicts.push(l);
+      if (l.error) {
+        // An error is retryable state, never terminal: a verdict written
+        // later (a resume retry) supersedes it, and an error line can
+        // never override a verdict already on disk.
+        if (!verdicted.has(l.candidateId)) errors[l.candidateId] = l.error;
+      } else {
+        verdicts.push(l);
+        verdicted.add(l.candidateId);
+        delete errors[l.candidateId];
+      }
     }
     const revalidations = readJsonl<Revalidation>(path.join(dir, "revalidations.jsonl"));
     return { run, candidates, verdicts, revalidations, errors, dir };
@@ -178,7 +187,9 @@ export function findLatestUnfinishedRun(projectDir: string): string | null {
     const loaded = loadHauntRun(projectDir, id);
     if (!loaded || loaded.run.dryRun) continue;
     if (loaded.run.status === "completed") continue;
-    const doneCount = loaded.verdicts.length + Object.keys(loaded.errors).length;
+    // Only verdicts count as done: errored candidates are pending work
+    // (resume retries them), so an all-errored run is still unfinished.
+    const doneCount = loaded.verdicts.length;
     if (doneCount >= loaded.candidates.length && loaded.candidates.length > 0) continue;
     if (!best || loaded.run.startedAt > best.startedAt) {
       best = { id, startedAt: loaded.run.startedAt };
@@ -282,10 +293,11 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
   writeRun(dir, run);
 
   const complete = opts.completeFn ?? (providerComplete as CompleteFn);
-  const completedIds = new Set([
-    ...verdicts.map((v) => v.candidateId),
-    ...Object.keys(errors),
-  ]);
+  // Only real verdicts complete a candidate. Errored candidates stay
+  // pending so a RESUMED run retries them (RSI round 1 left 11 errors
+  // permanently uninvestigated). The pending set is computed once here,
+  // so an error mid-run never re-queues within the same run.
+  const completedIds = new Set(verdicts.map((v) => v.candidateId));
   const pending = candidates.filter((c) => !completedIds.has(c.id));
   opts.onProgress?.({ type: "start", run, pending: pending.length, total: candidates.length });
 
@@ -336,6 +348,9 @@ export async function runHaunt(projectDir: string, opts: HauntRunOptions = {}): 
       if (result.verdict) {
         const stamped = { ...result.verdict, costUsd: result.costUsd };
         verdicts.push(stamped);
+        // A successful retry clears the stale error from a previous run,
+        // so counts and the report never double-count the candidate.
+        delete errors[candidate.id];
         fs.appendFileSync(path.join(dir, "verdicts.jsonl"), JSON.stringify(stamped) + "\n");
         opts.onProgress?.({ type: "candidate", candidate, verdict: stamped, spendUsd: spend });
       } else {
