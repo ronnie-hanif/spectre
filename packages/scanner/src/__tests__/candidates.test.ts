@@ -42,6 +42,19 @@ describe("collectCandidates (sink patterns, findings off)", () => {
     expect(truncated).toBe(true);
   });
 
+  it("never collects candidates from .spectre state (haunt artifacts, sessions)", () => {
+    fs.mkdirSync(path.join(dir, ".spectre", "haunts", "haunt-x"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, ".spectre", "haunts", "haunt-x", "artifact.ts"),
+      "eval(oldFinding);\nel.innerHTML = oldHtml;\n"
+    );
+    fs.writeFileSync(path.join(dir, "app.ts"), "eval(userCode);\n");
+    const { candidates, filesScanned } = collectCandidates(dir, { includeFindings: false });
+    expect(filesScanned).toBe(1);
+    expect(candidates.length).toBeGreaterThan(0);
+    expect(candidates.every((c) => !c.file.startsWith(".spectre"))).toBe(true);
+  });
+
   it("redacts secrets inside candidate windows", () => {
     const key = "sk-ant-" + "a".repeat(48);
     fs.writeFileSync(path.join(dir, "a.ts"), `const k = "${key}";\neval(x);\n`);

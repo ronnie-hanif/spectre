@@ -25,6 +25,10 @@ const IGNORE_PATTERNS = [
   /\.next\//,
   /coverage\//,
   /\.spectre-cache\//,
+  // Spectre's own state (haunt artifacts, sessions) is tool data, not
+  // project code — scanning it made Haunt audit its own previous reports
+  // (RSI round 1: the queue ballooned 77 → 200 from old findings.json).
+  /\.spectre\//,
   /future\//,
   /eval\/fixtures\//,
 ];
@@ -207,7 +211,7 @@ export function scanTarget(target: string, rulesDir: string = defaultRulesDir())
 // .gitignore respect doesn't help).
 const SEMGREP_EXCLUDES = [
   "node_modules", ".git", "dist", "build", ".next",
-  "coverage", ".spectre-cache", "future", "eval/fixtures",
+  "coverage", ".spectre-cache", ".spectre", "future", "eval/fixtures",
 ];
 
 /** Fail-closed Semgrep errors — callers must not treat these as "clean". */
