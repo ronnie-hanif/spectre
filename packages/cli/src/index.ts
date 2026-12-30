@@ -12,7 +12,7 @@ import { ensureSemgrep } from "./doctor";
 const VALID_AGENTS = ["opencode", "claude"] as const;
 type AgentName = (typeof VALID_AGENTS)[number];
 
-const VERSION = "0.4.1";
+const VERSION = "0.4.2";
 
 const program = new Command();
 
